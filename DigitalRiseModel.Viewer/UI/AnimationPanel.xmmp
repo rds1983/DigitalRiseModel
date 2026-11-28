@@ -1,6 +1,6 @@
 <Project>
   <Project.ExportOptions Namespace="DigitalRiseModel.Viewer.UI" Class="AnimationPanel" OutputPath="DigitalRiseModel.Viewer/UI" FieldsVisibility="Private" />
-  <VerticalStackPanel Spacing="4" Padding="8" Background="Black" Width="320">
+  <VerticalStackPanel Spacing="4" Padding="8" Background="Black">
     <Label Text="Animation" TextColor="White" />
     <ComboView Id="_animationCombo" Width="240" />
     <HorizontalStackPanel Spacing="4">

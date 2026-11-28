@@ -9,10 +9,11 @@ dotnet run --project Samples/Character
 ## Controls
 
 - `W` / `A` / `S` / `D`: move the character relative to its facing.
-- Mouse (horizontal): turn the character. The cursor is re-centred each frame.
-- `Escape`: exit.
+- Mouse: turn the character and pitch the camera. The cursor is re-centred while locked.
+- `Escape`: toggle mouse lock. The cursor is hidden while locked.
 
-The camera always sits behind the character's back and looks slightly past it.
+The camera always sits behind the character's back. The sample starts with the mouse locked so
+the camera responds immediately.
 
 ## What it shows
 

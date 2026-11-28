@@ -19,4 +19,9 @@
     <PackageReference Include="MonoGame.Framework.DesktopGL" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\CommandLineOptions.cs" Link="Shared\CommandLineOptions.cs" />
+    <Compile Include="..\Shared\ScreenshotWriter.cs" Link="Shared\ScreenshotWriter.cs" />
+  </ItemGroup>
+
 </Project>

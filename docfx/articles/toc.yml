@@ -4,5 +4,7 @@
   href: animation.md
 - name: Mesh primitives
   href: mesh-primitives.md
+- name: Samples
+  href: samples.md
 - name: Viewer
   href: viewer.md

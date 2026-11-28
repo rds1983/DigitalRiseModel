@@ -40,5 +40,6 @@ MonoGame already provides the XNA types. This library adds a parallel data layer
 - [Loading glTF](articles/gltf-loading.md) — load a model.
 - [Animation](articles/animation.md) — play clips on an instance.
 - [Mesh primitives](articles/mesh-primitives.md) — build shapes without an asset.
+- [Samples](articles/samples.md) — runnable example projects.
 - [Viewer](articles/viewer.md) — inspect models with `drm-viewer`.
 - [API reference](xref:DigitalRiseModel)

@@ -1,4 +1,5 @@
 using DigitalRiseModel;
+using DigitalRiseModel.Samples;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -12,6 +13,7 @@ namespace PrimitivesDemo;
 internal sealed class PrimitivesGame : Game
 {
 	private readonly GraphicsDeviceManager _graphics;
+	private readonly CommandLineOptions _options;
 	private Renderer? _renderer;
 	private DrModel? _model;
 	private DrModelInstance? _instance;
@@ -24,14 +26,19 @@ internal sealed class PrimitivesGame : Game
 	private float _spin;
 	private bool _paused;
 	private MouseState _previousMouse;
+	private int _drawFrame;
 
-	public PrimitivesGame()
+	public PrimitivesGame(CommandLineOptions options)
 	{
+		ArgumentNullException.ThrowIfNull(options);
+
+		_options = options;
+
 		_graphics = new GraphicsDeviceManager(this)
 		{
 			PreferredBackBufferWidth = 1280,
 			PreferredBackBufferHeight = 720,
-			SynchronizeWithVerticalRetrace = true
+			SynchronizeWithVerticalRetrace = options.ScreenshotPath is null
 		};
 
 		IsMouseVisible = true;
@@ -118,6 +125,13 @@ internal sealed class PrimitivesGame : Game
 		}
 
 		base.Draw(gameTime);
+
+		if (_options.ScreenshotPath is { } screenshotPath
+			&& ++_drawFrame == _options.ScreenshotFrame)
+		{
+			ScreenshotWriter.Save(GraphicsDevice, screenshotPath);
+			Exit();
+		}
 	}
 
 	protected override void UnloadContent()
@@ -178,7 +192,17 @@ internal sealed class PrimitivesGame : Game
 		}
 
 		_target = _bounds.Center;
-		_cameraDistance = _bounds.Radius * 1.8f;
+		_cameraDistance = _bounds.Radius * (_options.CameraDistanceScale ?? 1.8f);
+
+		if (_options.Yaw is { } yaw)
+		{
+			_yaw = yaw;
+		}
+
+		if (_options.Pitch is { } pitch)
+		{
+			_pitch = pitch;
+		}
 	}
 
 	private Vector3 GetCameraPosition()

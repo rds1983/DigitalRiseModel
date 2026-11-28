@@ -3,6 +3,7 @@ using AssetManagementBase;
 using Character.UI;
 using DigitalRiseModel;
 using DigitalRiseModel.Animation;
+using DigitalRiseModel.Samples;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -30,6 +31,7 @@ internal sealed class CharacterGame : Game
 	private const float CameraHeight = 1.2f;
 
 	private readonly GraphicsDeviceManager _graphics;
+	private readonly CommandLineOptions _options;
 
 	private AssetManager? _assetManager;
 	private Scene? _scene;
@@ -43,23 +45,27 @@ internal sealed class CharacterGame : Game
 	private long _lastFrameTimestamp;
 	private double _smoothedFrameTimeMs;
 	private float _cameraPitch = 0.25f;
-	private bool _mouseLocked;
+	private bool _mouseLocked = true;
 	private bool _escapeWasDown;
 
-	public CharacterGame()
+	public CharacterGame(CommandLineOptions options)
 	{
+		ArgumentNullException.ThrowIfNull(options);
+
+		_options = options;
+
 		MyraEnvironment.Game = this;
 
 		_graphics = new GraphicsDeviceManager(this)
 		{
 			PreferredBackBufferWidth = 1280,
 			PreferredBackBufferHeight = 720,
-			SynchronizeWithVerticalRetrace = true
+			SynchronizeWithVerticalRetrace = options.ScreenshotPath is null
 		};
 
-		IsMouseVisible = true;
+		IsMouseVisible = false;
 		Window.AllowUserResizing = true;
-		Window.Title = "Character - WASD: move, mouse: turn, Esc: exit";
+		Window.Title = "Character - WASD: move, mouse: turn, Escape: toggle mouse lock";
 	}
 
 	protected override void LoadContent()
@@ -77,6 +83,12 @@ internal sealed class CharacterGame : Game
 
 		CreateUI();
 		PlayClip(IdleClip);
+
+		// Start locked so the mouse drives the camera immediately.
+		Mouse.SetPosition(
+			GraphicsDevice.Viewport.Width / 2,
+			GraphicsDevice.Viewport.Height / 2);
+		_controlsPanel?.SetMouseLocked(_mouseLocked);
 		_previousMouse = Mouse.GetState();
 	}
 
@@ -136,7 +148,16 @@ internal sealed class CharacterGame : Game
 		_desktop?.Render();
 
 		base.Draw(gameTime);
+
+		if (_options.ScreenshotPath is { } screenshotPath
+			&& ++_drawFrame == _options.ScreenshotFrame)
+		{
+			ScreenshotWriter.Save(GraphicsDevice, screenshotPath);
+			Exit();
+		}
 	}
+
+	private int _drawFrame;
 
 	private void UpdateStats()
 	{

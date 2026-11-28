@@ -1,10 +1,10 @@
 <Project>
   <Project.ExportOptions Namespace="Character.UI" Class="ControlsPanel" OutputPath="Samples/Character/UI" FieldsVisibility="Private" />
-  <VerticalStackPanel Spacing="4" Padding="8" Background="Black" Width="200">
+  <VerticalStackPanel Spacing="4" Padding="8" Background="Black">
     <Label Text="Controls" TextColor="White" />
     <Label Text="WASD: move" TextColor="White" />
     <Label Text="Mouse: turn / look" TextColor="White" />
     <Label Text="Escape: toggle mouse lock" TextColor="White" />
-    <Label Id="_mouseLockLabel" Text="Mouse: unlocked" TextColor="White" />
+    <Label Id="_mouseLockLabel" Text="Mouse: locked" TextColor="White" />
   </VerticalStackPanel>
 </Project>

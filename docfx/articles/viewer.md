@@ -81,5 +81,5 @@ Not implemented:
 
 ## Related
 
-- `Samples/SimpleViewer` is a stock-effect reference viewer built from the same code.
 - `Samples/PrimitivesDemo` shows the primitives without any asset files.
+- `Samples/Character` shows animated character movement with a chase camera.

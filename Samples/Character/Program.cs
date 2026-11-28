@@ -1,11 +1,27 @@
+using DigitalRiseModel.Samples;
+
 namespace Character;
 
 internal static class Program
 {
 	[STAThread]
-	private static void Main()
+	private static int Main(string[] args)
 	{
-		using var game = new CharacterGame();
+		if (!CommandLineOptions.TryParse(args, out CommandLineOptions? options, out string? error))
+		{
+			Console.Error.WriteLine(error);
+			CommandLineOptions.PrintUsage();
+			return 1;
+		}
+
+		if (options!.HelpRequested)
+		{
+			CommandLineOptions.PrintUsage();
+			return 0;
+		}
+
+		using var game = new CharacterGame(options);
 		game.Run();
+		return 0;
 	}
 }
