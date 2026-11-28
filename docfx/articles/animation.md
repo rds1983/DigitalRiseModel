@@ -49,6 +49,21 @@ if (!animation.Play("Walk"))
 }
 ```
 
+### How do I blend between clips?
+
+Use `Crossfade`. The current pose blends into the new clip over the given duration, which avoids
+the snap of a hard cut:
+
+```csharp
+animation.Crossfade("Run", TimeSpan.FromMilliseconds(200));
+```
+
+`Crossfade(string name, TimeSpan)` returns `false` when the clip is missing, matching `Play`. The
+outgoing clip keeps advancing during the blend, so both poses are sampled at their own times. A
+zero or negative duration is a hard cut, and passing the clip that is already playing does
+nothing, so a state machine can call it every frame. `IsCrossfading` reports whether a blend is
+in progress.
+
 ### How do I start at a specific frame or scrub?
 
 Use `Pause`, `Seek` and `Resume`. `Seek` clamps to the clip and applies that pose without changing play state, which is what a timeline slider needs:
@@ -171,6 +186,7 @@ model.Animations["Bob"] = clip;
 | Method | Behavior |
 | --- | --- |
 | `Play(string name)` | Looks up the clip in `DrModel.Animations`. Returns `false` if it is missing. |
+| `Crossfade(string name, TimeSpan duration)` | Blends the current pose into a clip. Returns `false` if it is missing. |
 | `Play(AnimationClip clip)` | Resets every bone to the bind pose, then applies the clip's first frame. |
 | `Update(TimeSpan deltaTime)` | Advances time, wraps or stops at the ends, and applies the pose. Negative values throw. |
 | `Pause()` | Stops advancing but keeps the current clip and pose. |

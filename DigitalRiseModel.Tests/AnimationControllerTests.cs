@@ -373,6 +373,147 @@ public sealed class AnimationControllerTests
 			() => controller.Update(TimeSpan.FromMilliseconds(-1)));
 	}
 
+	[Fact]
+	public void Crossfade_UnknownClip_ReturnsFalseAndKeepsCurrentState()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+
+		Assert.False(controller.Crossfade("Missing", TimeSpan.FromMilliseconds(200)));
+		Assert.Equal("Move", controller.CurrentClip!.Name);
+		Assert.False(controller.IsCrossfading);
+	}
+
+	[Fact]
+	public void Crossfade_NullClipName_ThrowsArgumentNullException()
+	{
+		var controller = new AnimationController(CreateInstance());
+
+		Assert.Throws<ArgumentNullException>(
+			() => controller.Crossfade((string)null!, TimeSpan.Zero));
+	}
+
+	[Fact]
+	public void Crossfade_NoCurrentClip_PlaysImmediately()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+
+		controller.Crossfade("Move", TimeSpan.FromMilliseconds(200));
+
+		Assert.Equal("Move", controller.CurrentClip!.Name);
+		Assert.False(controller.IsCrossfading);
+		Assert.Equal(Matrix.Identity, instance.GetLocalTransform(1));
+	}
+
+	[Fact]
+	public void Crossfade_ZeroDuration_PlaysImmediately()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		controller.Crossfade("Other", TimeSpan.Zero);
+
+		Assert.Equal("Other", controller.CurrentClip!.Name);
+		Assert.False(controller.IsCrossfading);
+		Assert.Equal(TimeSpan.Zero, controller.Time);
+	}
+
+	[Fact]
+	public void Crossfade_SameClip_DoesNotRestart()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		controller.Crossfade("Move", TimeSpan.FromMilliseconds(200));
+
+		Assert.Equal(TimeSpan.FromMilliseconds(500), controller.Time);
+		Assert.False(controller.IsCrossfading);
+	}
+
+	[Fact]
+	public void Crossfade_BlendsBetweenClips()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+		Assert.Equal(new Vector3(1, 0, 0), instance.GetLocalTransform(1).Translation);
+
+		// "Other" starts at X=4, so half-way through a blend the pose is between 1 and 4.
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(1000));
+		Assert.True(controller.IsCrossfading);
+
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		Vector3 blended = instance.GetLocalTransform(1).Translation;
+		Assert.InRange(blended.X, 1.5f, 3.9f);
+	}
+
+	[Fact]
+	public void Crossfade_CompletesAfterDuration()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(400));
+		controller.Update(TimeSpan.FromMilliseconds(400));
+
+		Assert.False(controller.IsCrossfading);
+		Assert.Equal("Other", controller.CurrentClip!.Name);
+
+		// Once complete the incoming clip owns the pose outright.
+		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
+	}
+
+	[Fact]
+	public void Crossfade_BoneOnlyOutgoingClipAnimates_KeepsOutgoingPose()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(700));
+
+		// "ChildOnly" animates bone 0 only, so bone 1 keeps the outgoing clip's pose. The
+		// outgoing clip keeps advancing during the blend: 700 ms + 200 ms = 900 ms.
+		controller.Crossfade("ChildOnly", TimeSpan.FromMilliseconds(1000));
+		controller.Update(TimeSpan.FromMilliseconds(200));
+
+		Assert.Equal(new Vector3(1.8f, 0, 0), instance.GetLocalTransform(1).Translation);
+	}
+
+	[Fact]
+	public void Play_AfterCrossfade_CancelsTheBlend()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(1000));
+		Assert.True(controller.IsCrossfading);
+
+		controller.Play("Move");
+
+		Assert.False(controller.IsCrossfading);
+		Assert.Equal(Matrix.Identity, instance.GetLocalTransform(1));
+	}
+
+	[Fact]
+	public void Stop_AfterCrossfade_CancelsTheBlend()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(1000));
+
+		controller.Stop();
+
+		Assert.False(controller.IsCrossfading);
+		Assert.Null(controller.CurrentClip);
+	}
+
 	private static DrModelInstance CreateInstance(
 		AnimationInterpolation interpolation = AnimationInterpolation.Linear)
 	{
@@ -400,6 +541,40 @@ public sealed class AnimationControllerTests
 			Name = "Move",
 			Duration = 1f,
 			Channels = [channel]
+		};
+
+		// A second clip on the same bone, offset so a blend is easy to observe.
+		model.Animations["Other"] = new AnimationClip
+		{
+			Name = "Other",
+			Duration = 1f,
+			Channels =
+			[
+				new AnimationChannel(
+					1,
+					[
+						new AnimationChannelKeyframe(
+							TimeSpan.Zero,
+							new SrtTransform(new Vector3(4, 0, 0), Quaternion.Identity, Vector3.One))
+					])
+			]
+		};
+
+		// A clip that animates only the root, so bone 1 is left to the outgoing clip.
+		model.Animations["ChildOnly"] = new AnimationClip
+		{
+			Name = "ChildOnly",
+			Duration = 1f,
+			Channels =
+			[
+				new AnimationChannel(
+					0,
+					[
+						new AnimationChannelKeyframe(
+							TimeSpan.Zero,
+							new SrtTransform(Vector3.Zero, Quaternion.Identity, Vector3.One))
+					])
+			]
 		};
 
 		return new DrModelInstance(model);

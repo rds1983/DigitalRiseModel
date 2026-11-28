@@ -14,6 +14,14 @@ public sealed class AnimationController
 	private bool _isPlaying;
 	private float _speed = 1f;
 
+	private AnimationClip? _fadeFromClip;
+	private TimeSpan _fadeFromTime;
+	private TimeSpan _fadeDuration;
+	private TimeSpan _fadeElapsed;
+	private SrtTransform[] _fadePoses = [];
+	private bool[] _fadeHasPose = [];
+	private readonly List<int> _fadeTouched = [];
+
 	/// <summary>
 	/// Initializes a new instance of the <see cref="AnimationController"/> class.
 	/// </summary>
@@ -82,6 +90,11 @@ public sealed class AnimationController
 	public bool PlayBackwards { get; set; }
 
 	/// <summary>
+	/// Gets a value indicating whether a crossfade is currently in progress.
+	/// </summary>
+	public bool IsCrossfading => _fadeFromClip is not null;
+
+	/// <summary>
 	/// Plays a clip by name from <see cref="DrModel.Animations"/>.
 	/// </summary>
 	/// <param name="clipName">The clip name.</param>
@@ -113,11 +126,89 @@ public sealed class AnimationController
 		ArgumentNullException.ThrowIfNull(clip);
 
 		ResetToBindPose();
+		_fadeFromClip = null;
 		_currentClip = clip;
 		_time = PlayBackwards
 			? TimeSpan.FromSeconds(clip.Duration)
 			: TimeSpan.Zero;
 		_isPlaying = true;
+		ApplyPose();
+	}
+
+	/// <summary>
+	/// Crossfades to a clip by name from <see cref="DrModel.Animations"/>. The current pose is
+	/// blended into the new clip's pose over <paramref name="crossfadeDuration"/>.
+	/// </summary>
+	/// <param name="clipName">The clip name.</param>
+	/// <param name="crossfadeDuration">
+	/// The blend duration. Zero or negative starts the clip immediately without blending.
+	/// </param>
+	/// <returns>
+	/// <see langword="true"/> if the clip was found and started; otherwise, <see langword="false"/>.
+	/// </returns>
+	/// <exception cref="ArgumentNullException"><paramref name="clipName"/> is <see langword="null"/>.</exception>
+	public bool Crossfade(string clipName, TimeSpan crossfadeDuration)
+	{
+		ArgumentNullException.ThrowIfNull(clipName);
+
+		if (!_instance.Model.Animations.TryGetValue(clipName, out AnimationClip? clip))
+		{
+			return false;
+		}
+
+		Crossfade(clip, crossfadeDuration);
+		return true;
+	}
+
+	/// <summary>
+	/// Crossfades to a clip. The current pose is blended into the new clip's pose over
+	/// <paramref name="crossfadeDuration"/>.
+	/// </summary>
+	/// <param name="clip">The clip to fade to.</param>
+	/// <param name="crossfadeDuration">
+	/// The blend duration. Zero or negative starts the clip immediately without blending.
+	/// </param>
+	/// <remarks>
+	/// <para>
+	/// The outgoing clip keeps advancing during the blend, so both poses are sampled at their
+	/// own times. The incoming clip starts from its first frame and is played from there.
+	/// </para>
+	/// <para>
+	/// Passing the clip that is already playing is a no-op, so a state machine can call this
+	/// every frame without restarting the animation.
+	/// </para>
+	/// </remarks>
+	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
+	public void Crossfade(AnimationClip clip, TimeSpan crossfadeDuration)
+	{
+		ArgumentNullException.ThrowIfNull(clip);
+
+		if (ReferenceEquals(_currentClip, clip))
+		{
+			// Already playing this clip; restarting would jump the animation, so do nothing.
+			return;
+		}
+
+		if (crossfadeDuration <= TimeSpan.Zero || _currentClip is null)
+		{
+			Play(clip);
+			return;
+		}
+
+		// Capture the pose that is on screen right now; it becomes the outgoing side of the
+		// blend so the transition starts exactly where the previous clip left off.
+		_fadeFromClip = _currentClip;
+		_fadeFromTime = _time;
+		_fadeDuration = crossfadeDuration;
+		_fadeElapsed = TimeSpan.Zero;
+
+		_currentClip = clip;
+		_time = PlayBackwards
+			? TimeSpan.FromSeconds(clip.Duration)
+			: TimeSpan.Zero;
+		_isPlaying = true;
+
+		_fadeTouched.Clear();
 		ApplyPose();
 	}
 
@@ -129,6 +220,7 @@ public sealed class AnimationController
 		_currentClip = null;
 		_time = TimeSpan.Zero;
 		_isPlaying = false;
+		_fadeFromClip = null;
 		ResetToBindPose();
 	}
 
@@ -211,8 +303,23 @@ public sealed class AnimationController
 				"The elapsed time must not be negative.");
 		}
 
+		// The outgoing clip keeps advancing even while playback is paused, so a crossfade can
+		// finish without the incoming clip moving.
+		if (_fadeFromClip is not null)
+		{
+			_fadeElapsed += deltaTime;
+			_fadeFromTime += TimeSpan.FromTicks(
+				(long)(deltaTime.Ticks * (double)Speed * (PlayBackwards ? -1.0 : 1.0)));
+
+			if (_fadeElapsed >= _fadeDuration)
+			{
+				_fadeFromClip = null;
+			}
+		}
+
 		if (!_isPlaying || _currentClip is null)
 		{
+			ApplyPose();
 			return;
 		}
 
@@ -278,6 +385,29 @@ public sealed class AnimationController
 			return;
 		}
 
+		float blend = EvaluateBlend();
+
+		if (blend >= 1f)
+		{
+			foreach (AnimationChannel channel in _currentClip.Channels)
+			{
+				if (channel.Keyframes.Length == 0)
+				{
+					continue;
+				}
+
+				SrtTransform pose = channel.Sample(_time);
+				_instance.SetLocalTransform(channel.BoneIndex, pose.ToMatrix());
+			}
+
+			return;
+		}
+
+		// Collect the outgoing pose once, then blend the incoming clip over it. Channels that
+		// only the outgoing clip animates must keep their pose, so blend onto the captured
+		// values rather than sampling the incoming clip alone.
+		CaptureFadePoses();
+
 		foreach (AnimationChannel channel in _currentClip.Channels)
 		{
 			if (channel.Keyframes.Length == 0)
@@ -285,8 +415,128 @@ public sealed class AnimationController
 				continue;
 			}
 
-			SrtTransform pose = channel.Sample(_time);
-			_instance.SetLocalTransform(channel.BoneIndex, pose.ToMatrix());
+			SrtTransform incoming = channel.Sample(_time);
+			int boneIndex = channel.BoneIndex;
+
+			if ((uint)boneIndex < (uint)_fadeHasPose.Length && _fadeHasPose[boneIndex])
+			{
+				incoming = SrtTransform.Interpolate(
+					_fadePoses[boneIndex],
+					incoming,
+					blend,
+					AnimationInterpolation.Linear,
+					AnimationInterpolation.Linear,
+					AnimationInterpolation.Linear);
+			}
+
+			_instance.SetLocalTransform(boneIndex, incoming.ToMatrix());
 		}
+	}
+
+	/// <summary>
+	/// Samples the outgoing clip into the blend buffers and applies any bones the incoming clip
+	/// does not touch, so they do not snap back to the bind pose mid-fade.
+	/// </summary>
+	private void CaptureFadePoses()
+	{
+		int boneCount = _instance.BoneCount;
+
+		if (_fadePoses.Length < boneCount)
+		{
+			_fadePoses = new SrtTransform[boneCount];
+			_fadeHasPose = new bool[boneCount];
+		}
+
+		foreach (int boneIndex in _fadeTouched)
+		{
+			_fadeHasPose[boneIndex] = false;
+		}
+
+		_fadeTouched.Clear();
+
+		if (_fadeFromClip is null)
+		{
+			return;
+		}
+
+		TimeSpan outgoingTime = WrapTime(_fadeFromTime, TimeSpan.FromSeconds(_fadeFromClip.Duration));
+
+		foreach (AnimationChannel channel in _fadeFromClip.Channels)
+		{
+			if (channel.Keyframes.Length == 0)
+			{
+				continue;
+			}
+
+			int boneIndex = channel.BoneIndex;
+
+			if ((uint)boneIndex >= (uint)boneCount)
+			{
+				continue;
+			}
+
+			SrtTransform pose = channel.Sample(outgoingTime);
+
+			if (!_fadeHasPose[boneIndex])
+			{
+				_fadeHasPose[boneIndex] = true;
+				_fadeTouched.Add(boneIndex);
+			}
+
+			// Only fade-out bones that the incoming clip leaves alone; the rest are blended
+			// inside the loop above.
+			if (!AnimatesBone(_currentClip, boneIndex))
+			{
+				_instance.SetLocalTransform(boneIndex, pose.ToMatrix());
+			}
+
+			_fadePoses[boneIndex] = pose;
+		}
+	}
+
+	private float EvaluateBlend()
+	{
+		if (_fadeFromClip is null || _fadeDuration <= TimeSpan.Zero)
+		{
+			return 1f;
+		}
+
+		float amount = (float)(_fadeElapsed.Ticks / (double)_fadeDuration.Ticks);
+		return Math.Clamp(amount, 0f, 1f);
+	}
+
+	private static TimeSpan WrapTime(TimeSpan time, TimeSpan duration)
+	{
+		if (duration <= TimeSpan.Zero)
+		{
+			return TimeSpan.Zero;
+		}
+
+		long ticks = time.Ticks % duration.Ticks;
+
+		if (ticks < 0)
+		{
+			ticks += duration.Ticks;
+		}
+
+		return TimeSpan.FromTicks(ticks);
+	}
+
+	private static bool AnimatesBone(AnimationClip? clip, int boneIndex)
+	{
+		if (clip is null)
+		{
+			return false;
+		}
+
+		foreach (AnimationChannel channel in clip.Channels)
+		{
+			if (channel.BoneIndex == boneIndex && channel.Keyframes.Length > 0)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 }

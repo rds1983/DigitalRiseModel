@@ -30,6 +30,9 @@ internal sealed class CharacterGame : Game
 	private const float CameraDistance = 4.5f;
 	private const float CameraHeight = 1.2f;
 
+	/// <summary>Blend time when switching between the idle and run clips.</summary>
+	private static readonly TimeSpan CrossfadeDuration = TimeSpan.FromMilliseconds(200);
+
 	private readonly GraphicsDeviceManager _graphics;
 	private readonly CommandLineOptions _options;
 
@@ -317,7 +320,7 @@ internal sealed class CharacterGame : Game
 			return;
 		}
 
-		if (_animation.Play(clipName))
+		if (_animation.Crossfade(clipName, CrossfadeDuration))
 		{
 			_currentClip = clipName;
 		}
