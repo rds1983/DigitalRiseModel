@@ -32,9 +32,11 @@ model's `JumpStart` and `JumpEnd` clips. Pressing R draws or sheathes a separate
 model: it rides the spine on the back, and switches to the right hand through the
 `DrawGreatSword` clip (played backwards to sheathe), then uses the `IdleGreatSword` and
 `RunGreatSword` clips while held. A left click slashes with the drawn sword using the
-`SlashGreatSword` clip, then returns to the greatsword idle or run clip. The camera follows the
-character's back, the mouse turns the character and pitches the camera like a third-person game,
-and Escape toggles mouse lock.
+`SlashGreatSword` clip. The slash is layered over locomotion with `BlendedAnimationClip`: the
+slash owns the upper body and the run or greatsword idle loops underneath it, so the character can
+slash while running, start running mid-swing or settle back to idle without interrupting it. The
+camera follows the character's back, the mouse turns the character and pitches the camera like a
+third-person game, and Escape toggles mouse lock.
 
 ![Character sample with the field grid, character and UI panels](images/samples-character.png)
 

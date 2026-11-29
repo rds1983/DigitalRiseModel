@@ -210,12 +210,15 @@ plays the baked result. Every layer property feeds the bake:
 - `TimeOffset` places a layer on the blended timeline; before its offset the layer holds its
   first pose, which also means an offset layer has zero influence until its start.
 - `Flags` map the blended time onto the layer's clip: `PlayBackwards` reverses the layer, and
-  `Loop` wraps it instead of clamping at the clip ends.
+  `Loop` wraps it instead of clamping at the clip ends. A looping layer keeps repeating its
+  keyframes across the whole blended duration, so a short cycle can sit under a longer layer
+  (for example a run cycle under a longer slash).
 
 Playing a blend through the controller therefore applies the combined pose, not each layer
-independently. The bake runs on demand after `Layers` changes; editing a layer's properties in
-place (its clip, weight, offset, filter or flags) does not invalidate it, so remove and re-add the
-layer after such a change.
+independently. The bake runs on demand after `Layers` changes or after a layer property changes
+(`AnimationBlendLayer` raises `PropertyChanged`, so a weight fade re-bakes every frame). Editing a
+layer's `Clip` keyframes in place is not detected; remove and re-add the layer if a clip's data
+changes.
 
 ### AnimationChannelKeyframe
 

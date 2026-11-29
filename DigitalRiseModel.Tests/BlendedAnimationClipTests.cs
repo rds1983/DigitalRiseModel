@@ -208,6 +208,89 @@ public sealed class BlendedAnimationClipTests
 	}
 
 	[Fact]
+	public void Channels_LoopFlagRepeatsLayerPastItsClipEnd()
+	{
+		// A 0.5 s looping layer under a 2 s blend must keep cycling after its own clip ends.
+		AnimationChannel channel = CreateChannel(boneIndex: 1, x: 4f, endSeconds: 0.5f);
+
+		var blended = new BlendedAnimationClip();
+		blended.Layers.Add(new AnimationBlendLayer(CreateClip("Loop", duration: 0.5f, channels: [channel]))
+		{
+			Flags = AnimationFlags.Loop
+		});
+		blended.Layers.Add(new AnimationBlendLayer(
+			CreateClip("Length", duration: 2f)));
+
+		Assert.Equal(2f, blended.Duration);
+
+		AnimationChannel baked = Assert.Single(blended.Channels);
+
+		// The layer repeats every 0.5 s, so 0.25 s into the second cycle matches 0.25 s into the first.
+		Assert.Equal(
+			baked.Sample(TimeSpan.FromSeconds(0.25)).Translation.X,
+			baked.Sample(TimeSpan.FromSeconds(0.75)).Translation.X,
+			0.0001f);
+
+		// The last keyframe is at the blend end, past the layer's own clip end.
+		Assert.Equal(2f, (float)baked.Keyframes[^1].Time.TotalSeconds, 0.0001f);
+	}
+
+	[Fact]
+	public void Duration_RecomputedWhenLayerTimeOffsetChanges()
+	{
+		var layer = new AnimationBlendLayer(CreateClip("Layer", duration: 1f));
+		var blended = new BlendedAnimationClip();
+		blended.Layers.Add(layer);
+		Assert.Equal(1f, blended.Duration);
+
+		layer.TimeOffset = TimeSpan.FromSeconds(2);
+
+		Assert.Equal(3f, blended.Duration);
+	}
+
+	[Fact]
+	public void Channels_RecomputedWhenLayerWeightChanges()
+	{
+		AnimationChannel channel = CreateChannel(boneIndex: 1, x: 4f);
+		var animated = new AnimationBlendLayer(CreateClip("Animated", channels: [channel]));
+		var blended = new BlendedAnimationClip();
+		blended.Layers.Add(animated);
+		Assert.Single(blended.Channels);
+
+		animated.Weight = 0f;
+
+		Assert.Empty(blended.Channels);
+	}
+
+	[Fact]
+	public void Channels_RecomputedWhenLayerBoneFilterChanges()
+	{
+		AnimationChannel channel = CreateChannel(boneIndex: 1, x: 4f);
+		var layer = new AnimationBlendLayer(CreateClip("Layer", channels: [channel]));
+		var blended = new BlendedAnimationClip();
+		blended.Layers.Add(layer);
+		Assert.Single(blended.Channels);
+
+		layer.BoneFilter = [99];
+
+		Assert.Empty(blended.Channels);
+	}
+
+	[Fact]
+	public void Channels_ReducedAfterClear()
+	{
+		var blended = new BlendedAnimationClip();
+		blended.Layers.Add(new AnimationBlendLayer(CreateClip("First", channels: [CreateChannel(1, 1f)])));
+		blended.Layers.Add(new AnimationBlendLayer(CreateClip("Second", channels: [CreateChannel(2, 1f)])));
+		Assert.Equal(2, blended.Channels.Count);
+
+		blended.Layers.Clear();
+
+		Assert.Empty(blended.Channels);
+		Assert.Equal(0f, blended.Duration);
+	}
+
+	[Fact]
 	public void Channels_PlayBackwardsFlagReversesLayer()
 	{
 		AnimationChannel channel = CreateChannel(boneIndex: 1, x: 4f, endSeconds: 1f);

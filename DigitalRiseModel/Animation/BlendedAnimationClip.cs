@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.ComponentModel;
 
 namespace DigitalRiseModel.Animation;
 
@@ -8,17 +9,19 @@ namespace DigitalRiseModel.Animation;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The layers are combined lazily. Changing <see cref="Layers"/> marks the baked
-/// <see cref="Duration"/> and <see cref="Channels"/> stale, and they are rebuilt on the next
-/// access. Editing a layer's properties (its clip, weight, offset, filter or flags) in place
-/// does not mark them stale; remove and re-add the layer if a property changes.
+/// The layers are combined lazily. Changing <see cref="Layers"/> or a layer's properties marks
+/// the baked <see cref="Duration"/> and <see cref="Channels"/> stale, and they are rebuilt on the
+/// next access. Editing a layer's <see cref="AnimationBlendLayer.Clip"/> contents in place is not
+/// detected; remove and re-add the layer if a clip's keyframes change.
 /// </para>
 /// <para>
-/// Each bone is baked from the layers that animate it and pass their <see cref="AnimationBlendLayer.BoneFilter"/>:
-/// the key times are the union of the layers' offset-shifted keyframes, and the pose at each key
-/// time is the weighted blend of those layers. <see cref="AnimationBlendLayer.TimeOffset"/> places
-/// the layer on the blended timeline and <see cref="AnimationBlendLayer.Flags"/> map the blended
-/// time onto the layer's clip (looping wraps, reverse playback flips it).
+/// Each bone is baked from the layers that animate it and pass their
+/// <see cref="AnimationBlendLayer.BoneFilter"/>: the key times are the union of the layers'
+/// offset-shifted keyframes, and the pose at each key time is the weighted blend of those
+/// layers. <see cref="AnimationBlendLayer.TimeOffset"/> places the layer on the blended timeline
+/// and <see cref="AnimationBlendLayer.Flags"/> map the blended time onto the layer's clip:
+/// <see cref="AnimationFlags.PlayBackwards"/> reverses it and <see cref="AnimationFlags.Loop"/>
+/// wraps it, repeating its keyframes across the whole blended duration.
 /// </para>
 /// </remarks>
 public sealed class BlendedAnimationClip : IAnimationClip
@@ -83,6 +86,38 @@ public sealed class BlendedAnimationClip : IAnimationClip
 
 	private void OnLayersChanged(object? sender, NotifyCollectionChangedEventArgs e)
 	{
+		if (e.Action == NotifyCollectionChangedAction.Reset)
+		{
+			// Clear() reports no old items, so drop every handler we know about.
+			foreach (AnimationBlendLayer layer in _layers)
+			{
+				layer.PropertyChanged -= OnLayerPropertyChanged;
+			}
+		}
+		else
+		{
+			if (e.OldItems is not null)
+			{
+				foreach (AnimationBlendLayer layer in e.OldItems)
+				{
+					layer.PropertyChanged -= OnLayerPropertyChanged;
+				}
+			}
+
+			if (e.NewItems is not null)
+			{
+				foreach (AnimationBlendLayer layer in e.NewItems)
+				{
+					layer.PropertyChanged += OnLayerPropertyChanged;
+				}
+			}
+		}
+
+		_isDirty = true;
+	}
+
+	private void OnLayerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+	{
 		_isDirty = true;
 	}
 
@@ -103,6 +138,7 @@ public sealed class BlendedAnimationClip : IAnimationClip
 		}
 
 		duration = MathF.Max(0f, duration);
+		double totalSeconds = duration;
 
 		// Collect, per bone, the layers that contribute to it. Layers with a zero weight or
 		// excluded by the bone filter contribute nothing.
@@ -139,7 +175,6 @@ public sealed class BlendedAnimationClip : IAnimationClip
 			}
 		}
 
-		TimeSpan total = TimeSpan.FromSeconds(duration);
 		var channels = new AnimationChannel[contributions.Count];
 		int channelIndex = 0;
 
@@ -149,20 +184,12 @@ public sealed class BlendedAnimationClip : IAnimationClip
 			var times = new SortedSet<TimeSpan>
 			{
 				TimeSpan.Zero,
-				total
+				TimeSpan.FromSeconds(totalSeconds)
 			};
 
 			foreach (Contribution contribution in list)
 			{
-				foreach (AnimationChannelKeyframe keyframe in contribution.Channel.Keyframes)
-				{
-					TimeSpan time = ShiftKeyframe(contribution.Layer, keyframe.Time);
-
-					if (time >= TimeSpan.Zero && time <= total)
-					{
-						times.Add(time);
-					}
-				}
+				AddKeyTimes(contribution, totalSeconds, times);
 			}
 
 			var keyframes = new AnimationChannelKeyframe[times.Count];
@@ -175,17 +202,86 @@ public sealed class BlendedAnimationClip : IAnimationClip
 					Blend(list, time));
 			}
 
-			channels[channelIndex++] = new AnimationChannel(entry.Key, keyframes)
-			{
-				TranslationInterpolation = AnimationInterpolation.Linear,
-				RotationInterpolation = AnimationInterpolation.Linear,
-				ScaleInterpolation = AnimationInterpolation.Linear
-			};
+			channels[channelIndex++] = new AnimationChannel(entry.Key, keyframes);
 		}
 
 		_duration = duration;
 		_channels = channels;
 		_isDirty = false;
+	}
+
+	/// <summary>
+	/// Adds the contributing channel's key times to the blended timeline. A looping layer
+	/// repeats its keyframes every clip duration, with a key on each wrap boundary, so it keeps
+	/// animating past the end of its clip; a non-looping layer contributes its keyframes once and
+	/// holds its first and last pose outside them.
+	/// </summary>
+	private static void AddKeyTimes(
+		Contribution contribution,
+		double totalSeconds,
+		SortedSet<TimeSpan> times)
+	{
+		AnimationBlendLayer layer = contribution.Layer;
+		double clipDuration = layer.Clip.Duration;
+		double offset = layer.TimeOffset.TotalSeconds;
+		bool loop = (layer.Flags & AnimationFlags.Loop) != 0;
+		bool reverse = (layer.Flags & AnimationFlags.PlayBackwards) != 0;
+
+		if (clipDuration <= 0.0)
+		{
+			AddClamped(times, offset, totalSeconds);
+			return;
+		}
+
+		if (loop)
+		{
+			// Wrap boundaries, so the cyclic seam is a key even when no keyframe lands on it.
+			int firstBoundary = (int)Math.Ceiling(-offset / clipDuration);
+			int lastBoundary = (int)Math.Floor((totalSeconds - offset) / clipDuration);
+
+			for (int k = firstBoundary; k <= lastBoundary; k++)
+			{
+				AddClamped(times, offset + k * clipDuration, totalSeconds);
+			}
+
+			foreach (AnimationChannelKeyframe keyframe in contribution.Channel.Keyframes)
+			{
+				double baseTime = offset + MapKeyframe(keyframe.Time, clipDuration, reverse);
+				int firstRepeat = (int)Math.Ceiling(-baseTime / clipDuration);
+				int lastRepeat = (int)Math.Floor((totalSeconds - baseTime) / clipDuration);
+
+				for (int k = firstRepeat; k <= lastRepeat; k++)
+				{
+					AddClamped(times, baseTime + k * clipDuration, totalSeconds);
+				}
+			}
+
+			return;
+		}
+
+		AddClamped(times, offset, totalSeconds);
+		AddClamped(times, offset + clipDuration, totalSeconds);
+
+		foreach (AnimationChannelKeyframe keyframe in contribution.Channel.Keyframes)
+		{
+			AddClamped(
+				times,
+				offset + MapKeyframe(keyframe.Time, clipDuration, reverse),
+				totalSeconds);
+		}
+	}
+
+	private static double MapKeyframe(TimeSpan time, double clipDuration, bool reverse)
+	{
+		return reverse ? clipDuration - time.TotalSeconds : time.TotalSeconds;
+	}
+
+	private static void AddClamped(SortedSet<TimeSpan> times, double seconds, double totalSeconds)
+	{
+		if (seconds >= 0.0 && seconds <= totalSeconds)
+		{
+			times.Add(TimeSpan.FromSeconds(seconds));
+		}
 	}
 
 	/// <summary>
@@ -236,16 +332,17 @@ public sealed class BlendedAnimationClip : IAnimationClip
 	private static TimeSpan MapTime(AnimationBlendLayer layer, TimeSpan time)
 	{
 		double clipDuration = layer.Clip.Duration;
+
+		if (clipDuration <= 0.0)
+		{
+			return TimeSpan.Zero;
+		}
+
 		double seconds = time.TotalSeconds - layer.TimeOffset.TotalSeconds;
 
 		if ((layer.Flags & AnimationFlags.PlayBackwards) != 0)
 		{
 			seconds = clipDuration - seconds;
-		}
-
-		if (clipDuration <= 0.0)
-		{
-			return TimeSpan.Zero;
 		}
 
 		if ((layer.Flags & AnimationFlags.Loop) != 0)
@@ -263,23 +360,6 @@ public sealed class BlendedAnimationClip : IAnimationClip
 		}
 
 		return TimeSpan.FromSeconds(seconds);
-	}
-
-	/// <summary>
-	/// Maps one of the layer's clip keyframe times onto the blended timeline, mirroring
-	/// <see cref="MapTime"/> so the baked key times line up with the sampled poses.
-	/// </summary>
-	private static TimeSpan ShiftKeyframe(AnimationBlendLayer layer, TimeSpan keyframeTime)
-	{
-		double clipDuration = layer.Clip.Duration;
-		double seconds = keyframeTime.TotalSeconds;
-
-		if ((layer.Flags & AnimationFlags.PlayBackwards) != 0)
-		{
-			seconds = clipDuration - seconds;
-		}
-
-		return TimeSpan.FromSeconds(seconds + layer.TimeOffset.TotalSeconds);
 	}
 
 	/// <summary>
