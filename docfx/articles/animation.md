@@ -58,11 +58,17 @@ the snap of a hard cut:
 animation.Crossfade("Run", TimeSpan.FromMilliseconds(200));
 ```
 
-`Crossfade(string name, TimeSpan)` returns `false` when the clip is missing, matching `Play`. The
-outgoing clip keeps advancing during the blend, so both poses are sampled at their own times. A
+`Crossfade(string name, TimeSpan)` returns `false` when the clip is missing, matching `Play`. A
 zero or negative duration is a hard cut, and passing the clip that is already playing does
 nothing, so a state machine can call it every frame. `IsCrossfading` reports whether a blend is
 in progress.
+
+Internally a crossfade is a two-layer `AnimationBlendNode`: the outgoing tree fades out while the
+incoming tree fades in, and both keep their own time advancing. The incoming tree starts at time
+zero and the outgoing tree continues from where it was, so all timings are preserved. When the
+duration elapses the controller drops the blend and evaluates the incoming tree directly at the
+time it already reached, so the hand-off is seamless. `CurrentTree` reports the incoming tree
+throughout the blend.
 
 The outgoing clip keeps the flags it was playing with, so it keeps looping or reversing while the
 incoming clip starts under the flags you pass:
@@ -288,6 +294,8 @@ model.Animations["Bob"] = clip;
 | --- | --- |
 | `Play(string name, AnimationFlags flags = None)` | Looks up the clip in `DrModel.Animations`, wraps it in a node and plays it. Returns `false` if it is missing. |
 | `Crossfade(string name, TimeSpan duration, AnimationFlags flags = None)` | Same, blended into the current pose. |
+| `Play(AnimationClip clip, AnimationFlags flags = None)` | Wraps the clip in an `AnimationClipNode` and plays it. |
+| `Crossfade(AnimationClip clip, TimeSpan duration, AnimationFlags flags = None)` | Wraps the clip in a node and blends into it. |
 | `Play(AnimationTreeNode tree, AnimationFlags flags = None)` | Resets every bone to the bind pose, then applies the tree's first frame. |
 | `Crossfade(AnimationTreeNode tree, TimeSpan duration, AnimationFlags flags = None)` | Blends the current pose into a tree. |
 | `Update(TimeSpan deltaTime)` | Advances time, wraps or stops at the ends, and applies the pose. Negative values throw. |

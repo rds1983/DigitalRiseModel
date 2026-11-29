@@ -723,6 +723,190 @@ public sealed class AnimationControllerTests
 		Assert.Equal(new Vector3(1, 0, 0), instance.GetLocalTransform(1).Translation);
 	}
 
+	[Fact]
+	public void Crossfade_IsTwoLayerBlendNode_TheFirstHalfOfTheDurationMidBlend()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		// Move was at 500 ms and keeps advancing to 1000 ms (X=2); Other stays at X=4. Half-way
+		// through a 1 s blend the two weighted poses average to X=3.
+		controller.Crossfade("Other", TimeSpan.FromSeconds(1));
+		Assert.True(controller.IsCrossfading);
+
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		Assert.True(controller.IsCrossfading);
+		float mid = instance.GetLocalTransform(1).Translation.X;
+		Assert.InRange(mid, 2.5f, 3.5f);
+	}
+
+	[Fact]
+	public void Crossfade_EndsByDroppingTheBlend_AndSwitchesToTheIncomingTree()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(400));
+		Assert.True(controller.IsCrossfading);
+		Assert.Equal("Other", controller.CurrentTree!.Name);
+
+		controller.Update(TimeSpan.FromMilliseconds(400));
+
+		Assert.False(controller.IsCrossfading);
+
+		// Once the blend ends the incoming clip owns the pose outright.
+		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
+	}
+
+	[Fact]
+	public void Crossfade_PreservesIncomingTiming_AfterBlendEnds()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		// The incoming clip starts at zero and advances with the blend: 400 ms of blend leaves it
+		// at 400 ms, not at zero.
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(400));
+		controller.Update(TimeSpan.FromMilliseconds(400));
+
+		Assert.False(controller.IsCrossfading);
+		Assert.Equal(TimeSpan.FromMilliseconds(400), controller.Time);
+	}
+
+	[Fact]
+	public void Crossfade_OutgoingLayerKeepsAdvancingAtItsOwnPlayhead()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(700));
+
+		// "ChildOnly" animates bone 0 only, so bone 1 follows the outgoing clip. The outgoing
+		// layer keeps its own playhead: 700 ms + 200 ms = 900 ms, so X is 1.8 rather than the
+		// incoming clip's pose. The incoming layer is weighted 0.2, so the result is a blend.
+		controller.Crossfade("ChildOnly", TimeSpan.FromMilliseconds(1000));
+		controller.Update(TimeSpan.FromMilliseconds(200));
+
+		// Bone 1 is only animated by the outgoing layer, so it is the outgoing pose exactly.
+		Assert.Equal(new Vector3(1.8f, 0, 0), instance.GetLocalTransform(1).Translation);
+	}
+
+	[Fact]
+	public void Crossfade_HalfWeightBlendsTowardsIncomingPose()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		// Both clips animate bone 1: Move at X=1 (at 500 ms) and Other at X=4. After half the blend
+		// the two weighted poses average, so X is between them.
+		controller.Crossfade("Other", TimeSpan.FromSeconds(1));
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		Vector3 pose = instance.GetLocalTransform(1).Translation;
+		Assert.InRange(pose.X, 1.5f, 3.9f);
+	}
+
+	[Fact]
+	public void IsCrossfading_FalseAfterPlayCancelsBlend()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+		controller.Crossfade("Other", TimeSpan.FromSeconds(1));
+		Assert.True(controller.IsCrossfading);
+
+		controller.Play("Move");
+
+		Assert.False(controller.IsCrossfading);
+	}
+
+	[Fact]
+	public void Play_Clip_WrapsInClipNode()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		AnimationClip clip = instance.Model.Animations["Move"];
+
+		controller.Play(clip);
+
+		Assert.IsType<AnimationClipNode>(controller.CurrentTree);
+		Assert.Same(clip, ((AnimationClipNode)controller.CurrentTree!).Clip);
+		Assert.Equal(TimeSpan.Zero, controller.Time);
+		Assert.True(controller.IsPlaying);
+	}
+
+	[Fact]
+	public void Play_NullClip_ThrowsArgumentNullException()
+	{
+		var controller = new AnimationController(CreateInstance());
+
+		Assert.Throws<ArgumentNullException>(() => controller.Play((AnimationClip)null!));
+	}
+
+	[Fact]
+	public void Play_Clip_AppliesFirstFrame()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+
+		controller.Play(instance.Model.Animations["Move"]);
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		Assert.Equal(new Vector3(1, 0, 0), instance.GetLocalTransform(1).Translation);
+	}
+
+	[Fact]
+	public void Crossfade_Clip_BlendsLikeTheTreeOverload()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		controller.Crossfade(instance.Model.Animations["Other"], TimeSpan.FromMilliseconds(400));
+
+		Assert.True(controller.IsCrossfading);
+		Assert.Equal("Other", controller.CurrentTree!.Name);
+
+		controller.Update(TimeSpan.FromMilliseconds(400));
+
+		Assert.False(controller.IsCrossfading);
+		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
+	}
+
+	[Fact]
+	public void Crossfade_NullClip_ThrowsArgumentNullException()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+
+		Assert.Throws<ArgumentNullException>(
+			() => controller.Crossfade((AnimationClip)null!, TimeSpan.FromMilliseconds(200)));
+	}
+
+	[Fact]
+	public void Crossfade_SameClipObject_IsNoOp()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		AnimationClip clip = instance.Model.Animations["Move"];
+		controller.Play(clip);
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		controller.Crossfade(clip, TimeSpan.FromMilliseconds(200));
+
+		Assert.False(controller.IsCrossfading);
+		Assert.Equal(TimeSpan.FromMilliseconds(500), controller.Time);
+	}
+
 	private static DrModelInstance CreateInstance(
 		AnimationInterpolation interpolation = AnimationInterpolation.Linear)
 	{
