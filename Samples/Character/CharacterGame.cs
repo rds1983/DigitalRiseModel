@@ -103,8 +103,9 @@ internal sealed class CharacterGame : Game
 
 		_assetManager = AssetManager.CreateFileAssetManager(directory);
 		DrModel model = _assetManager.LoadDrModel(GraphicsDevice, Path.GetFileName(modelPath));
+		DrModel sword = _assetManager.LoadDrModel(GraphicsDevice, "sword.gltf");
 
-		_scene = new Scene(GraphicsDevice, model);
+		_scene = new Scene(GraphicsDevice, model, sword);
 		_animation = new AnimationController(_scene.Instance);
 		_renderer = new Renderer(GraphicsDevice);
 
@@ -497,11 +498,12 @@ internal sealed class CharacterGame : Game
 
 		Vector3 target = position + Vector3.Up * CameraHeight;
 
-		// Orbit behind the character, lifting the camera as pitch grows.
+		// Orbit behind the character, lifting the camera as pitch grows. The camera options let
+		// automated captures frame the character without touching the sample's code.
 		Vector3 right = Vector3.Cross(forward, Vector3.Up);
 		Vector3 offset = Vector3.Transform(
-			-forward * CameraDistance,
-			Matrix.CreateFromAxisAngle(right, -_cameraPitch));
+			-forward * (_options.CameraDistanceScale ?? CameraDistance),
+			Matrix.CreateFromAxisAngle(right, -(_options.Pitch ?? _cameraPitch)));
 		Vector3 cameraPosition = target + offset;
 
 		return Matrix.CreateLookAt(cameraPosition, target, Vector3.Up);

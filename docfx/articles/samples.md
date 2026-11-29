@@ -28,9 +28,10 @@ Drag to orbit, the mouse wheel zooms, Space pauses the spin, and Escape exits.
 Loads a skinned glTF character, moves it across a field built with
 `MeshPrimitives.CreatePlaneLines`, and switches between the `Idle` and `Run` clips with
 crossfades. Pressing Space jumps: the character follows a simple gravity arc and plays the
-model's `JumpStart` and `JumpEnd` clips. The camera follows the character's back, the mouse
-turns the character and pitches the camera like a third-person game, and Escape toggles mouse
-lock.
+model's `JumpStart` and `JumpEnd` clips. A separate static sword model is attached to the
+character's spine bone, so it rides the back through every animation. The camera follows the
+character's back, the mouse turns the character and pitches the camera like a third-person game,
+and Escape toggles mouse lock.
 
 ![Character sample with the field grid, character and UI panels](images/samples-character.png)
 
@@ -51,7 +52,7 @@ The sample starts with the mouse locked so the camera responds immediately.
 | File | Purpose |
 | --- | --- |
 | `CharacterGame.cs` | Input, clip switching, camera, Myra UI and the frame loop |
-| `Scene.cs` | Field, character instance and movement state, with `Draw(Renderer)` |
+| `Scene.cs` | Field, character instance, sword and movement state, with `Draw(Renderer)` |
 | `Graphics/Renderer.cs` | Scene-agnostic stock-effect renderer with `BeginFrame`/`EndFrame` |
 | `Graphics/RenderStatistics.cs` | Per-frame draw call and triangle counters |
 | `UI/*.xmmp` | Myra controls and stats panels |
@@ -59,6 +60,10 @@ The sample starts with the mouse locked so the camera responds immediately.
 The renderer picks `SkinnedEffect` when bone matrices are supplied and `BasicEffect` otherwise,
 and throws if a skinned part is drawn without them. Skinned parts draw with an identity world
 matrix because their bone transforms already include root motion.
+
+The sword is a static model drawn with `BasicEffect` using its base color texture. Its world
+matrix combines its own node transform, a mount offset and the posed `mixamorig:Spine2` bone, so
+attaching a prop to an animated character needs no skinning and no extra animation code.
 
 A frame is:
 

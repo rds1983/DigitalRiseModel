@@ -160,7 +160,9 @@ internal sealed class Renderer : IDisposable
 		_basicEffect.LightingEnabled = HasElement(
 			part.VertexDeclaration,
 			VertexElementUsage.Normal);
-		_basicEffect.TextureEnabled = false;
+		_basicEffect.TextureEnabled = _basicEffect.LightingEnabled
+			&& part.Material?.BaseColorTexture?.Texture is not null;
+		_basicEffect.Texture = part.Material?.BaseColorTexture?.Texture ?? _fallbackTexture;
 
 		DrawPasses(_basicEffect, part);
 	}
