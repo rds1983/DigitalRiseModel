@@ -16,8 +16,9 @@ namespace Character;
 /// <summary>
 /// Character movement sample. WASD drives the character across a flat field, the mouse turns
 /// the character, and the camera follows behind its back. Movement switches between the
-/// <c>Idle</c> and <c>Run</c> clips, and R draws or sheathes the sword, switching to the
-/// greatsword idle and run clips while it is held.
+/// <c>Idle</c> and <c>Run</c> clips, R draws or sheathes the sword, switching to the
+/// greatsword idle and run clips while it is held, and a left click slashes with the drawn
+/// sword.
 /// </summary>
 internal sealed class CharacterGame : Game
 {
@@ -28,16 +29,19 @@ internal sealed class CharacterGame : Game
 	private const string IdleGreatSwordClip = "IdleGreatSword";
 	private const string RunGreatSwordClip = "RunGreatSword";
 	private const string DrawGreatSwordClip = "DrawGreatSword";
+	private const string SlashGreatSwordClip = "SlashGreatSword";
 
 	/// <summary>
-	/// Where the sword currently is: on the back, moving to the hand, held, or moving back.
+	/// Where the sword currently is: on the back, moving to the hand, held, moving back, or
+	/// swinging.
 	/// </summary>
 	private enum WeaponState
 	{
 		Sheathed,
 		Drawing,
 		Drawn,
-		Sheathing
+		Sheathing,
+		Slashing
 	}
 
 	private const float TurnPerPixel = 0.005f;
@@ -96,6 +100,9 @@ internal sealed class CharacterGame : Game
 	/// <summary>True while the R key is held, so a press is handled once.</summary>
 	private bool _drawWasDown;
 
+	/// <summary>True while the left mouse button is held, so a click slashes once.</summary>
+	private bool _slashWasDown;
+
 	public CharacterGame(CommandLineOptions options)
 	{
 		ArgumentNullException.ThrowIfNull(options);
@@ -113,7 +120,7 @@ internal sealed class CharacterGame : Game
 
 		IsMouseVisible = false;
 		Window.AllowUserResizing = true;
-		Window.Title = "Character - WASD: move, R: draw/sheath sword, mouse: turn, Escape: toggle mouse lock";
+		Window.Title = "Character - WASD: move, Left click: slash, R: draw/sheath sword, mouse: turn, Escape: toggle mouse lock";
 	}
 
 	protected override void LoadContent()
@@ -149,6 +156,7 @@ internal sealed class CharacterGame : Game
 		}
 
 		KeyboardState keyboard = Keyboard.GetState();
+		MouseState mouse = Mouse.GetState();
 
 		if (keyboard.IsKeyDown(Keys.Escape))
 		{
@@ -176,12 +184,22 @@ internal sealed class CharacterGame : Game
 
 		HandleWeaponInput(keyboard.IsKeyDown(Keys.R), _isJumping);
 
-		// The draw and sheath clips animate the whole body, so the character stands still while
-		// they play rather than sliding on planted feet. This sample has no upper/lower-body
-		// blending, so a standing draw is the honest fallback for StepX's blended run-and-draw.
-		bool transitioning = _weaponState is WeaponState.Drawing or WeaponState.Sheathing;
+		bool slashPressed = mouse.LeftButton == ButtonState.Pressed && !_slashWasDown;
+		_slashWasDown = mouse.LeftButton == ButtonState.Pressed;
 
-		if (transitioning)
+		if (slashPressed && !IsMouseOverGui())
+		{
+			StartSlash(_isJumping);
+		}
+
+		// The draw, sheath and slash clips animate the whole body, so the character stands still
+		// while they play rather than sliding on planted feet. This sample has no upper/lower-body
+		// blending, so a standing action is the honest fallback for StepX's blended run-and-draw.
+		bool actionPlaying = _weaponState is WeaponState.Drawing
+			or WeaponState.Sheathing
+			or WeaponState.Slashing;
+
+		if (actionPlaying)
 		{
 			moving = false;
 			moveInput = Vector2.Zero;
@@ -197,10 +215,10 @@ internal sealed class CharacterGame : Game
 
 		_scene.Move(moveInput, deltaSeconds);
 
-		// The draw and sheath clips own the pose while they play, so locomotion only drives the
-		// character in the two settled states. When a transition finishes, UpdateWeaponState
-		// clears the current clip and this picks up the matching idle or run clip.
-		if (!_isJumping && !transitioning)
+		// The action clips own the pose while they play, so locomotion only drives the character
+		// in the settled states. When an action finishes, UpdateWeaponState swaps the state back
+		// and this picks up the matching idle or run clip.
+		if (!_isJumping && !actionPlaying)
 		{
 			PlayClip(GetLocomotionClip(moving), AnimationFlags.Loop);
 		}
@@ -364,10 +382,28 @@ internal sealed class CharacterGame : Game
 	}
 
 	/// <summary>
-	/// Advances the draw and sheath transitions. The sword moves to the hand a third of the way
-	/// through the draw clip and stays there until the reversed sheath clip finishes, matching the
-	/// tutorial's <c>StepX</c> sample. Finishing swaps the state so the main update resumes the
-	/// matching idle or run clip.
+	/// Starts a slash from a left click. The swing needs the greatsword in hand, so a click while
+	/// the sword is sheathed is ignored, as is a click during a draw, sheath, slash or jump.
+	/// Slashing is a whole-body clip like drawing, so the character plants its feet for the
+	/// duration and crossfades back to locomotion when the clip ends.
+	/// </summary>
+	/// <param name="isJumping">Whether the character is airborne or landing.</param>
+	private void StartSlash(bool isJumping)
+	{
+		if (_weaponState != WeaponState.Drawn || isJumping)
+		{
+			return;
+		}
+
+		_weaponState = WeaponState.Slashing;
+		PlayClip(SlashGreatSwordClip, AnimationFlags.None);
+	}
+
+	/// <summary>
+	/// Advances the draw, sheath and slash transitions. The sword moves to the hand a third of
+	/// the way through the draw clip and stays there until the reversed sheath clip finishes,
+	/// matching the tutorial's <c>StepX</c> sample. Finishing swaps the state so the main update
+	/// resumes the matching idle or run clip.
 	/// </summary>
 	private void UpdateWeaponState()
 	{
@@ -394,6 +430,10 @@ internal sealed class CharacterGame : Game
 		{
 			_scene.SwordInHand = false;
 			_weaponState = WeaponState.Sheathed;
+		}
+		else if (_weaponState == WeaponState.Slashing && HasFinished())
+		{
+			_weaponState = WeaponState.Drawn;
 		}
 	}
 

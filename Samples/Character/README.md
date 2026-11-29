@@ -11,6 +11,7 @@ dotnet run --project Samples/Character
 - `W` / `A` / `S` / `D`: move the character relative to its facing.
 - `Space`: jump.
 - `R`: draw or sheathe the sword.
+- `Left click`: slash with the drawn sword.
 - Mouse: turn the character and pitch the camera. The cursor is re-centred while locked.
 - `Escape`: toggle mouse lock. The cursor is hidden while locked.
 
@@ -21,7 +22,7 @@ the camera responds immediately.
 
 - Loading a skinned glTF model through `AssetManager.LoadDrModel`.
 - Attaching a separate static model (the sword) to a bone, switching its carrier between the spine and the right hand to draw or sheathe it.
-- Driving `Idle`, `Run`, `JumpStart`, `JumpEnd`, `IdleGreatSword`, `RunGreatSword` and `DrawGreatSword` clips with `AnimationController`, crossfading between locomotion and playing the jump and weapon clips.
+- Driving `Idle`, `Run`, `JumpStart`, `JumpEnd`, `IdleGreatSword`, `RunGreatSword`, `DrawGreatSword` and `SlashGreatSword` clips with `AnimationController`, crossfading between locomotion and playing the jump, weapon and slash clips.
 - Building the ground field with `MeshPrimitives.CreatePlaneLines`.
 - Applying the character's position and facing to the root bone *after* the controller samples the clip, so movement and animation compose.
 - Rendering with stock MonoGame effects only, through a `BeginFrame`/`Draw`/`EndFrame` renderer.

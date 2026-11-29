@@ -5,6 +5,7 @@
     <Label Text="WASD: move" TextColor="White" />
     <Label Text="Space: jump" TextColor="White" />
     <Label Text="R: draw / sheath sword" TextColor="White" />
+    <Label Text="Left click: slash (sword drawn)" TextColor="White" />
     <Label Text="Mouse: turn / look" TextColor="White" />
     <Label Text="Escape: toggle mouse lock" TextColor="White" />
     <Label Id="_mouseLockLabel" Text="Mouse: locked" TextColor="White" />

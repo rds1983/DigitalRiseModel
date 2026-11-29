@@ -31,8 +31,10 @@ crossfades. Pressing Space jumps: the character follows a simple gravity arc and
 model's `JumpStart` and `JumpEnd` clips. Pressing R draws or sheathes a separate static sword
 model: it rides the spine on the back, and switches to the right hand through the
 `DrawGreatSword` clip (played backwards to sheathe), then uses the `IdleGreatSword` and
-`RunGreatSword` clips while held. The camera follows the character's back, the mouse turns the
-character and pitches the camera like a third-person game, and Escape toggles mouse lock.
+`RunGreatSword` clips while held. A left click slashes with the drawn sword using the
+`SlashGreatSword` clip, then returns to the greatsword idle or run clip. The camera follows the
+character's back, the mouse turns the character and pitches the camera like a third-person game,
+and Escape toggles mouse lock.
 
 ![Character sample with the field grid, character and UI panels](images/samples-character.png)
 
@@ -43,6 +45,7 @@ dotnet run --project Samples/Character
 - `W` / `A` / `S` / `D`: move relative to facing.
 - `Space`: jump.
 - `R`: draw or sheathe the sword.
+- `Left click`: slash with the drawn sword.
 - Mouse: turn the character, look up and down.
 - `Escape`: toggle mouse lock. While locked the cursor is hidden; when unlocked you can use the
   window normally.
