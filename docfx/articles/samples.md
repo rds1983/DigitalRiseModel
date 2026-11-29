@@ -28,10 +28,11 @@ Drag to orbit, the mouse wheel zooms, Space pauses the spin, and Escape exits.
 Loads a skinned glTF character, moves it across a field built with
 `MeshPrimitives.CreatePlaneLines`, and switches between the `Idle` and `Run` clips with
 crossfades. Pressing Space jumps: the character follows a simple gravity arc and plays the
-model's `JumpStart` and `JumpEnd` clips. A separate static sword model is attached to the
-character's spine bone, so it rides the back through every animation. The camera follows the
-character's back, the mouse turns the character and pitches the camera like a third-person game,
-and Escape toggles mouse lock.
+model's `JumpStart` and `JumpEnd` clips. Pressing R draws or sheathes a separate static sword
+model: it rides the spine on the back, and switches to the right hand through the
+`DrawGreatSword` clip (played backwards to sheathe), then uses the `IdleGreatSword` and
+`RunGreatSword` clips while held. The camera follows the character's back, the mouse turns the
+character and pitches the camera like a third-person game, and Escape toggles mouse lock.
 
 ![Character sample with the field grid, character and UI panels](images/samples-character.png)
 
@@ -41,6 +42,7 @@ dotnet run --project Samples/Character
 
 - `W` / `A` / `S` / `D`: move relative to facing.
 - `Space`: jump.
+- `R`: draw or sheathe the sword.
 - Mouse: turn the character, look up and down.
 - `Escape`: toggle mouse lock. While locked the cursor is hidden; when unlocked you can use the
   window normally.
@@ -62,8 +64,11 @@ and throws if a skinned part is drawn without them. Skinned parts draw with an i
 matrix because their bone transforms already include root motion.
 
 The sword is a static model drawn with `BasicEffect` using its base color texture. Its world
-matrix combines its own node transform, a mount offset and the posed `mixamorig:Spine2` bone, so
-attaching a prop to an animated character needs no skinning and no extra animation code.
+matrix combines its own node transform, a mount offset and the posed carrier bone: `mixamorig:Spine`
+while sheathed and `mixamorig:RightHand` while drawn. Switching the carrier and mount is what draws
+or sheathes it, so attaching a prop to an animated character needs no skinning and no per-clip
+animation code. The `DrawGreatSword` clip drives the hand to the shoulder and back, played
+forwards to draw and with `AnimationFlags.PlayBackwards` to sheathe.
 
 A frame is:
 

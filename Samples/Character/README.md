@@ -10,6 +10,7 @@ dotnet run --project Samples/Character
 
 - `W` / `A` / `S` / `D`: move the character relative to its facing.
 - `Space`: jump.
+- `R`: draw or sheathe the sword.
 - Mouse: turn the character and pitch the camera. The cursor is re-centred while locked.
 - `Escape`: toggle mouse lock. The cursor is hidden while locked.
 
@@ -19,8 +20,8 @@ the camera responds immediately.
 ## What it shows
 
 - Loading a skinned glTF model through `AssetManager.LoadDrModel`.
-- Attaching a separate static model (the sword) to a bone, so it follows the posed spine as the character animates.
-- Driving `Run`, `Idle`, `JumpStart` and `JumpEnd` clips with `AnimationController`, crossfading between locomotion and playing the jump clips around a simple gravity arc.
+- Attaching a separate static model (the sword) to a bone, switching its carrier between the spine and the right hand to draw or sheathe it.
+- Driving `Idle`, `Run`, `JumpStart`, `JumpEnd`, `IdleGreatSword`, `RunGreatSword` and `DrawGreatSword` clips with `AnimationController`, crossfading between locomotion and playing the jump and weapon clips.
 - Building the ground field with `MeshPrimitives.CreatePlaneLines`.
 - Applying the character's position and facing to the root bone *after* the controller samples the clip, so movement and animation compose.
 - Rendering with stock MonoGame effects only, through a `BeginFrame`/`Draw`/`EndFrame` renderer.
@@ -35,8 +36,8 @@ the camera responds immediately.
 | `Graphics/Renderer.cs` | Low-level stock-effect renderer, scene-agnostic |
 | `Graphics/RenderStatistics.cs` | Per-frame draw call and triangle counters |
 | `UI/ControlsPanel.xmmp` | Myra controls overlay; regenerate with `myra-export` |
-| `Content/mixamo.gltf`, `Content/mixamo.bin` | Character model with `Idle` and `Run` clips |
-| `Content/sword.gltf`, `Content/sword.bin`, `Content/sword2_final_cm.jpg` | Sword, mounted on the character's back |
+| `Content/mixamo.gltf`, `Content/mixamo.bin` | Character model with the idle, run, jump and greatsword clips |
+| `Content/sword.gltf`, `Content/sword.bin`, `Content/sword2_final_cm.jpg` | Sword, mounted on the back or held in the hand |
 
 ## Renderer design
 
@@ -62,29 +63,36 @@ forgotten skinning setup fails loudly instead of drawing the bind pose.
 `DrawInstance(instance)` draws every part of a `DrModelInstance`, resolving the world matrix and
 skin transforms itself.
 
-## Attaching the sword
+## Drawing and sheathing the sword
 
-The mount is defined once in bind-pose character space, then re-expressed through the spine bone's
-current pose each frame:
+The sword is a static model drawn with `BasicEffect`, so its world matrix combines three parts:
 
 ```csharp
-Matrix bindToPosed = Matrix.Invert(spineAtBind) * spineNow;
-Matrix world = swordMount * bindToPosed;
+Matrix world = swordNodeTransform * mount * carrierBoneAbsolute;
 ```
 
-That keeps the sword glued to the back without hand-tuning values inside the bone's rotated and
-centimetre-scaled local frame. `swordMount` combines, in order:
+`swordNodeTransform` is the sword mesh's own node transform. `mount` is the fixed offset, scale
+and turn that orient the sword relative to its carrier bone, copied from the tutorial's `StepX`
+sample. `carrierBoneAbsolute` is the posed bone the sword rides, taken from the instance's
+`AbsoluteBoneTransforms`.
 
-1. a translation that moves the model origin to the grip, because the mesh pivot sits mid-blade
-   and the sword must rotate about the point a hand would hold,
-2. a uniform scale that brings the authored mesh to a realistic carried length,
-3. the sword mesh's own node transform, which stands the blade up,
-4. a half turn plus a slight lean, so the pommel rises above the head and the blade crosses the
-   back diagonally,
-5. the anchor on the character, just above and behind the right shoulder.
+The carrier and mount switch with `Scene.SwordInHand`:
 
-Because the mount rides the spine's *absolute* transform, the sword follows every clip — idle,
-run and jump — without any extra animation code.
+| State | Carrier | Mount |
+| --- | --- | --- |
+| Sheathed | `mixamorig:Spine` | offset (-12, 0, -20), 16x scale, 180° about Z |
+| Drawn | `mixamorig:RightHand` | offset (50, 0, 0), 16x scale, 270° about Z |
+
+`CharacterGame` drives a small weapon state machine on `R`. Drawing crossfades into
+`DrawGreatSword`; at a third of the way through that clip the sword jumps to the hand, and when
+the clip ends the state settles to `Drawn` and the `IdleGreatSword` / `RunGreatSword` clips take
+over. Sheathing replays the same clip with `AnimationFlags.PlayBackwards` and returns the sword
+to the spine when it reaches the start. The draw and sheath clips animate the whole body, so the
+character stands still while they play; this sample has no upper/lower-body blending, so a
+standing draw stands in for StepX's blended run-and-draw.
+
+Because the mount rides the carrier bone's absolute transform, the sword follows every clip —
+idle, run and jump — without any per-clip attachment code.
 
 
 ## Model source

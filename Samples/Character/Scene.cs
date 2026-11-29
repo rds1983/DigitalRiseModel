@@ -6,7 +6,8 @@ namespace Character;
 
 /// <summary>
 /// Holds everything the sample draws: the field built with <see cref="MeshPrimitives"/>, the
-/// skinned character, and the state that describes where the character is and how it moves.
+/// skinned character, the sword mounted on the spine or held in the right hand, and the state
+/// that describes where the character is and how it moves.
 /// </summary>
 internal sealed class Scene : IDisposable
 {
@@ -20,56 +21,51 @@ internal sealed class Scene : IDisposable
 	private static readonly Vector3 ModelForward = Vector3.UnitZ;
 
 	/// <summary>
-	/// The bone the sword is strapped to. The sword rides the spine so it follows the torso as
-	/// the character animates.
+	/// The bone the sword rides while sheathed on the back. Matches the tutorial's <c>StepX</c>
+	/// sample, which mounts the sheathed sword to <c>mixamorig:Spine</c>.
 	/// </summary>
-	private const string SwordBoneName = "mixamorig:Spine2";
+	private const string SwordBoneName = "mixamorig:Spine";
 
 	/// <summary>
-	/// How the sword hangs on the back, in character space. The pommel sits just above the head
-	/// with the grip and crossguard stacked below it at the neck, and the blade drops diagonally
-	/// across the back to the opposite knee, which is how the reference image carries it. +X is
-	/// the character's left and -X its right; -Z is its back.
+	/// The bone the sword is held in while drawn.
 	/// </summary>
-	private static readonly Vector3 SwordPommelAnchor = new(-0.18f, 1.85f, -0.18f);
+	private const string SwordHandBoneName = "mixamorig:RightHand";
 
 	/// <summary>
-	/// Lean of the blade away from vertical. Positive tips the tip toward +X, the character's
-	/// left. The reference hangs the blade at roughly 10-12 degrees.
+	/// Sword mount while sheathed on the back, relative to the spine bone. Copied from the
+	/// tutorial's <c>StepX</c> sample: offset (-12, 0, -20), 16x scale and a 180 degree turn about
+	/// Z so the pommel rises above the shoulder and the blade crosses the back.
 	/// </summary>
-	private const float SwordTiltRadians = 0.20f;
+	private static readonly Matrix SwordSheathedMount =
+		ToMatrix(new Vector3(-12f, 0f, -20f), new Vector3(16f), 0f, 0f, 180f);
 
 	/// <summary>
-	/// Length of the carried sword in world units. The character is about 1.75 units tall, so a
-	/// greatsword of this length covers most of the back.
+	/// Sword mount while drawn in the right hand, relative to the hand bone. Copied from the
+	/// tutorial's <c>StepX</c> sample: offset (50, 0, 0), 16x scale and a 270 degree turn about Z.
 	/// </summary>
-	private const float SwordWorldLength = 1.40f;
+	private static readonly Matrix SwordDrawnMount =
+		ToMatrix(new Vector3(50f, 0f, 0f), new Vector3(16f), 0f, 0f, 270f);
 
 	/// <summary>
-	/// The character's facing angle around the Y axis, in radians.
+	/// The sword mesh's own node transform, kept separate because the sword is drawn as a static
+	/// part whose world matrix must include the authored orientation.
 	/// </summary>
-	private float _facing;
-
-	/// <summary>
-	/// Sword geometry to mount space: grip to origin, scaled to the character, blade stood upright.
-	/// </summary>
-	private readonly Matrix _swordShape;
-
-	/// <summary>
-	/// Inverse of the spine bone's bind-pose transform, used to re-express the fixed mount in the
-	/// bone's animated frame.
-	/// </summary>
-	private readonly Matrix _spineBindInverse;
-
-	/// <summary>
-	/// The fixed mount in bind-pose character space.
-	/// </summary>
-	private readonly Matrix _swordMount;
+	private readonly Matrix _swordNodeTransform;
 
 	/// <summary>
 	/// Index of the spine bone, or -1 when the rig has no such bone.
 	/// </summary>
 	private readonly int _spineIndex;
+
+	/// <summary>
+	/// Index of the right-hand bone, or -1 when the rig has no such bone.
+	/// </summary>
+	private readonly int _handIndex;
+
+	/// <summary>
+	/// The character's facing angle around the Y axis, in radians.
+	/// </summary>
+	private float _facing;
 
 	public Scene(
 		GraphicsDevice device,
@@ -85,33 +81,8 @@ internal sealed class Scene : IDisposable
 		Sword = swordModel;
 
 		_spineIndex = FindBoneIndex(SwordBoneName);
-
-		// A second instance stays at the bind pose, which gives the mount a stable reference frame
-		// independent of whatever clip is playing.
-		var bindInstance = new DrModelInstance(characterModel);
-		_spineBindInverse = _spineIndex >= 0
-			? Matrix.Invert(bindInstance.AbsoluteBoneTransforms[_spineIndex])
-			: Matrix.Identity;
-
-		// Scale the sword's blade to a realistic carried length rather than deriving it from the
-		// character's bounds, which are inflated by the T-pose and by sphere bounds in this rig.
-		float swordLength = MeasureLength(swordModel);
-		float scale = swordLength > 0f ? SwordWorldLength / swordLength : 1f;
-
-		Matrix nodeTransform = GetMeshLocalTransform(swordModel);
-		Matrix gripToOrigin = GetSwordHiltOffset(swordModel);
-
-		// Grip end to the origin in raw mesh units, scaled, the blade stood upright, then turned
-		// over so the pommel is up, tilted across the back and moved onto the shoulder.
-		_swordShape =
-			gripToOrigin
-			* Matrix.CreateScale(scale)
-			* nodeTransform
-			* Matrix.CreateRotationZ(MathHelper.Pi + SwordTiltRadians);
-
-		_swordMount =
-			_swordShape
-			* Matrix.CreateTranslation(SwordPommelAnchor);
+		_handIndex = FindBoneIndex(SwordHandBoneName);
+		_swordNodeTransform = GetMeshLocalTransform(swordModel);
 
 		// The field is a wireframe grid so the ground reads as an outline without hiding the
 		// character behind a solid plane.
@@ -139,7 +110,7 @@ internal sealed class Scene : IDisposable
 	public DrModelMeshPart Field { get; }
 
 	/// <summary>
-	/// Gets the sword model carried on the character's back.
+	/// Gets the sword model, carried on the back or held in the right hand.
 	/// </summary>
 	public DrModel Sword { get; }
 
@@ -179,7 +150,13 @@ internal sealed class Scene : IDisposable
 	}
 
 	/// <summary>
-	/// Draws the sword rigidly attached to its carrier bone, so it follows the posed spine.
+	/// Gets or sets a value indicating whether the sword is held in the right hand rather than
+	/// sheathed on the back.
+	/// </summary>
+	public bool SwordInHand { get; set; }
+
+	/// <summary>
+	/// Draws the sword rigidly attached to its carrier bone, so it follows the posed spine or hand.
 	/// </summary>
 	private void DrawSword(Renderer renderer)
 	{
@@ -195,26 +172,29 @@ internal sealed class Scene : IDisposable
 	}
 
 	/// <summary>
-	/// Gets the sword's world matrix. The mount is defined once in bind-pose character space, so
-	/// each frame it is re-expressed through the spine bone's current pose. That keeps the sword
-	/// glued to the back without having to hand-tune values in the bone's rotated local frame.
+	/// Gets the sword's world matrix. The sheathed mount hangs off the spine and the drawn mount
+	/// follows the right hand, both expressed in the carrier bone's local space, matching the
+	/// tutorial's <c>StepX</c> sample. The sword's own node transform is applied first because it
+	/// is drawn as a static part whose authored orientation is not baked into the bone poses.
 	/// </summary>
 	private Matrix GetSwordWorld()
 	{
-		if (_spineIndex < 0)
+		int boneIndex = SwordInHand ? _handIndex : _spineIndex;
+
+		if (boneIndex < 0)
 		{
-			// No spine to hang it from; lay it near the character rather than at the origin.
-			return _swordMount
+			// No carrier bone; lay it near the character rather than at the origin.
+			Matrix fallback = SwordInHand ? SwordDrawnMount : SwordSheathedMount;
+			return _swordNodeTransform
+				* fallback
 				* Matrix.CreateRotationY(_facing)
 				* Matrix.CreateTranslation(Position + Vector3.Up * Height);
 		}
 
-		Matrix spinePose = Instance.AbsoluteBoneTransforms[_spineIndex];
+		Matrix mount = SwordInHand ? SwordDrawnMount : SwordSheathedMount;
+		Matrix bonePose = Instance.AbsoluteBoneTransforms[boneIndex];
 
-		// boneAtBindToBoneNow maps bind-pose character space into the current posed space.
-		Matrix bindToPosed = _spineBindInverse * spinePose;
-
-		return _swordMount * bindToPosed;
+		return _swordNodeTransform * mount * bonePose;
 	}
 
 	/// <summary>
@@ -236,34 +216,6 @@ internal sealed class Scene : IDisposable
 	}
 
 	/// <summary>
-	/// Gets a translation that moves the model origin to the grip. On a sword the guard, grip and
-	/// pommel are all at the end where the mesh widens, which for this asset is the positive end
-	/// of the longest axis. Returns identity when the mesh gives nothing to measure.
-	/// </summary>
-	private static Matrix GetSwordHiltOffset(DrModel model)
-	{
-		if (!TryGetBounds(model, out BoundingBox bounds))
-		{
-			return Matrix.Identity;
-		}
-
-		Vector3 size = bounds.Max - bounds.Min;
-		Vector3 center = (bounds.Min + bounds.Max) * 0.5f;
-
-		if (size.Z >= size.X && size.Z >= size.Y)
-		{
-			return Matrix.CreateTranslation(-center.X, -center.Y, -bounds.Max.Z);
-		}
-
-		if (size.Y >= size.X)
-		{
-			return Matrix.CreateTranslation(-center.X, -bounds.Max.Y, -center.Z);
-		}
-
-		return Matrix.CreateTranslation(-bounds.Max.X, -center.Y, -center.Z);
-	}
-
-	/// <summary>
 	/// Finds a bone by name, or returns -1 when the model has no such bone.
 	/// </summary>
 	private int FindBoneIndex(string name)
@@ -280,53 +232,24 @@ internal sealed class Scene : IDisposable
 	}
 
 	/// <summary>
-	/// Measures a model's vertical extent from the union of its mesh bounds.
+	/// Builds a transform from position, scale and Euler angles in degrees, in scale, rotation,
+	/// translation order. Mirrors the helper in the tutorial's <c>StepX</c> sample.
 	/// </summary>
-	private static float MeasureHeight(DrModel model)
+	private static Matrix ToMatrix(
+		Vector3 position,
+		Vector3 scale,
+		float yaw,
+		float pitch,
+		float roll)
 	{
-		if (!TryGetBounds(model, out BoundingBox bounds))
-		{
-			return 1f;
-		}
+		Matrix scaleTransform = Matrix.CreateScale(scale);
+		Matrix rotation = Matrix.CreateFromYawPitchRoll(
+			MathHelper.ToRadians(yaw),
+			MathHelper.ToRadians(pitch),
+			MathHelper.ToRadians(roll));
+		Matrix translation = Matrix.CreateTranslation(position);
 
-		return bounds.Max.Y - bounds.Min.Y;
-	}
-
-	/// <summary>
-	/// Measures a model's longest axis, which is the blade direction for a sword.
-	/// </summary>
-	private static float MeasureLength(DrModel model)
-	{
-		if (!TryGetBounds(model, out BoundingBox bounds))
-		{
-			return 1f;
-		}
-
-		Vector3 size = bounds.Max - bounds.Min;
-		return MathF.Max(size.X, MathF.Max(size.Y, size.Z));
-	}
-
-	/// <summary>
-	/// Unions the bounds of every mesh part in the model.
-	/// </summary>
-	private static bool TryGetBounds(DrModel model, out BoundingBox bounds)
-	{
-		bounds = default;
-		bool found = false;
-
-		foreach (DrModelMesh mesh in model.Meshes)
-		{
-			foreach (DrModelMeshPart part in mesh.MeshParts)
-			{
-				BoundingSphere sphere = part.BoundingSphere;
-				BoundingBox partBounds = BoundingBox.CreateFromSphere(sphere);
-
-				bounds = found ? BoundingBox.CreateMerged(bounds, partBounds) : partBounds;
-				found = true;
-			}
-		}
-
-		return found;
+		return scaleTransform * rotation * translation;
 	}
 
 	/// <summary>
