@@ -40,8 +40,8 @@ internal sealed class Scene : IDisposable
 	private const float SwordTiltRadians = 0.20f;
 
 	/// <summary>
-	/// Length of the carried sword in world units. The character is about 1.75 units tall, and a
-	/// greatsword on the back covers roughly three quarters of that.
+	/// Length of the carried sword in world units. The character is about 1.75 units tall, so a
+	/// greatsword of this length covers most of the back.
 	/// </summary>
 	private const float SwordWorldLength = 1.40f;
 
