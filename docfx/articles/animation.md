@@ -64,6 +64,17 @@ zero or negative duration is a hard cut, and passing the clip that is already pl
 nothing, so a state machine can call it every frame. `IsCrossfading` reports whether a blend is
 in progress.
 
+The outgoing clip keeps the flags it was playing with, so it keeps looping or reversing while the
+incoming clip starts under the flags you pass:
+
+```csharp
+animation.Play("Run", AnimationFlags.Loop);
+animation.Crossfade("JumpStart", TimeSpan.FromMilliseconds(200), AnimationFlags.None);
+```
+
+Here `Run` keeps wrapping for the duration of the blend while `JumpStart` plays once. When the
+blend finishes, `AnimationController.Flags` describes the incoming clip.
+
 ### How do I start at a specific frame or scrub?
 
 Use `Pause`, `Seek` and `Resume`. `Seek` clamps to the clip and applies that pose without changing play state, which is what a timeline slider needs:
@@ -76,13 +87,24 @@ animation.Resume();
 
 ### How do I play once, or in reverse?
 
+Pass `AnimationFlags` to `Play` or `Crossfade`. The flags belong to the clip that starts, so each
+clip carries its own playback mode:
+
 ```csharp
-animation.Loop = false;          // stop on the last frame instead of wrapping
-animation.PlayBackwards = true;  // play from the end to the start
-animation.Speed = 0.5f;          // half speed; must be non-negative
+animation.Play("Taunt", AnimationFlags.None);          // once, forwards, stops on the last frame
+animation.Play("Walk", AnimationFlags.Loop);           // wrap at the ends
+animation.Play("Land", AnimationFlags.PlayBackwards);  // play from the end to the start
 ```
 
-`Speed` combined with `PlayBackwards` gives reverse at any rate. `IsPlaying` becomes `false` when a non-looping clip reaches its end.
+Combine them with `|` when you need both:
+
+```csharp
+animation.Crossfade("Run", TimeSpan.FromMilliseconds(200), AnimationFlags.Loop);
+```
+
+`AnimationFlags.None` is the default, so a clip plays once and forwards unless you ask otherwise.
+`Speed` scales either direction, so `Speed = 0.5f` with `PlayBackwards` gives slow reverse.
+`IsPlaying` becomes `false` when a non-looping clip reaches its end.
 
 ### What if I don't want the controller?
 
@@ -179,15 +201,14 @@ model.Animations["Bob"] = clip;
 | `CurrentClip` | The active clip, or `null`. |
 | `Time` / `Duration` | Current time and clip length. |
 | `IsPlaying` | `true` while the clip is advancing. |
-| `Loop` | Wrap at the ends. Defaults to `true`. |
+| `Flags` | `AnimationFlags` for the current clip. Defaults to `AnimationFlags.None`. |
 | `Speed` | Non-negative multiplier. Defaults to `1`. |
-| `PlayBackwards` | Reverse direction. Defaults to `false`. |
 
 | Method | Behavior |
 | --- | --- |
-| `Play(string name)` | Looks up the clip in `DrModel.Animations`. Returns `false` if it is missing. |
-| `Crossfade(string name, TimeSpan duration)` | Blends the current pose into a clip. Returns `false` if it is missing. |
-| `Play(AnimationClip clip)` | Resets every bone to the bind pose, then applies the clip's first frame. |
+| `Play(string name, AnimationFlags flags = None)` | Looks up the clip in `DrModel.Animations`. Returns `false` if it is missing. |
+| `Crossfade(string name, TimeSpan duration, AnimationFlags flags = None)` | Blends the current pose into a clip. Returns `false` if it is missing. |
+| `Play(AnimationClip clip, AnimationFlags flags = None)` | Resets every bone to the bind pose, then applies the clip's first frame. |
 | `Update(TimeSpan deltaTime)` | Advances time, wraps or stops at the ends, and applies the pose. Negative values throw. |
 | `Pause()` | Stops advancing but keeps the current clip and pose. |
 | `Resume()` | Continues from the current time, restarting if the clip had finished. |

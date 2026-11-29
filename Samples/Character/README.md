@@ -9,6 +9,7 @@ dotnet run --project Samples/Character
 ## Controls
 
 - `W` / `A` / `S` / `D`: move the character relative to its facing.
+- `Space`: jump.
 - Mouse: turn the character and pitch the camera. The cursor is re-centred while locked.
 - `Escape`: toggle mouse lock. The cursor is hidden while locked.
 
@@ -18,7 +19,7 @@ the camera responds immediately.
 ## What it shows
 
 - Loading a skinned glTF model through `AssetManager.LoadDrModel`.
-- Driving `Run` and `Idle` clips with `AnimationController`, switching on movement input.
+- Driving `Run`, `Idle`, `JumpStart` and `JumpEnd` clips with `AnimationController`, crossfading between locomotion and playing the jump clips around a simple gravity arc.
 - Building the ground field with `MeshPrimitives.CreatePlaneLines`.
 - Applying the character's position and facing to the root bone *after* the controller samples the clip, so movement and animation compose.
 - Rendering with stock MonoGame effects only, through a `BeginFrame`/`Draw`/`EndFrame` renderer.

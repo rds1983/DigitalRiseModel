@@ -75,10 +75,7 @@ public sealed class AnimationControllerTests
 	public void Update_StepInterpolation_HoldsPreviousValue()
 	{
 		DrModelInstance instance = CreateInstance(AnimationInterpolation.Step);
-		var controller = new AnimationController(instance)
-		{
-			Loop = false
-		};
+		var controller = new AnimationController(instance);
 		controller.Play("Move");
 
 		controller.Update(TimeSpan.FromMilliseconds(500));
@@ -94,7 +91,7 @@ public sealed class AnimationControllerTests
 	{
 		DrModelInstance instance = CreateInstance();
 		var controller = new AnimationController(instance);
-		controller.Play("Move");
+		controller.Play("Move", AnimationFlags.Loop);
 
 		controller.Update(TimeSpan.FromMilliseconds(1250));
 
@@ -104,13 +101,10 @@ public sealed class AnimationControllerTests
 	}
 
 	[Fact]
-	public void Update_LoopDisabled_StopsAtClipEnd()
+	public void Update_NoLoopFlag_StopsAtClipEnd()
 	{
 		DrModelInstance instance = CreateInstance();
-		var controller = new AnimationController(instance)
-		{
-			Loop = false
-		};
+		var controller = new AnimationController(instance);
 		controller.Play("Move");
 
 		controller.Update(TimeSpan.FromSeconds(2));
@@ -191,10 +185,7 @@ public sealed class AnimationControllerTests
 	public void Resume_AfterClipFinished_RestartsFromBeginning()
 	{
 		DrModelInstance instance = CreateInstance();
-		var controller = new AnimationController(instance)
-		{
-			Loop = false
-		};
+		var controller = new AnimationController(instance);
 		controller.Play("Move");
 		controller.Update(TimeSpan.FromSeconds(2));
 		Assert.False(controller.IsPlaying);
@@ -223,10 +214,7 @@ public sealed class AnimationControllerTests
 	public void Seek_ClampsToClipRange()
 	{
 		DrModelInstance instance = CreateInstance();
-		var controller = new AnimationController(instance)
-		{
-			Loop = false
-		};
+		var controller = new AnimationController(instance);
 		controller.Play("Move");
 
 		controller.Seek(TimeSpan.FromSeconds(5));
@@ -284,12 +272,9 @@ public sealed class AnimationControllerTests
 	public void Play_Backwards_StartsAtClipEnd()
 	{
 		DrModelInstance instance = CreateInstance();
-		var controller = new AnimationController(instance)
-		{
-			PlayBackwards = true
-		};
+		var controller = new AnimationController(instance);
 
-		controller.Play("Move");
+		controller.Play("Move", AnimationFlags.PlayBackwards);
 
 		Assert.Equal(TimeSpan.FromSeconds(1), controller.Time);
 		Assert.Equal(new Vector3(2, 0, 0), instance.GetLocalTransform(1).Translation);
@@ -299,11 +284,8 @@ public sealed class AnimationControllerTests
 	public void Update_Backwards_DecrementsTime()
 	{
 		DrModelInstance instance = CreateInstance();
-		var controller = new AnimationController(instance)
-		{
-			PlayBackwards = true
-		};
-		controller.Play("Move");
+		var controller = new AnimationController(instance);
+		controller.Play("Move", AnimationFlags.PlayBackwards);
 
 		controller.Update(TimeSpan.FromMilliseconds(250));
 
@@ -315,11 +297,8 @@ public sealed class AnimationControllerTests
 	public void Update_BackwardsLoop_WrapsToEnd()
 	{
 		DrModelInstance instance = CreateInstance();
-		var controller = new AnimationController(instance)
-		{
-			PlayBackwards = true
-		};
-		controller.Play("Move");
+		var controller = new AnimationController(instance);
+		controller.Play("Move", AnimationFlags.PlayBackwards | AnimationFlags.Loop);
 
 		controller.Update(TimeSpan.FromMilliseconds(1250));
 
@@ -328,15 +307,11 @@ public sealed class AnimationControllerTests
 	}
 
 	[Fact]
-	public void Update_BackwardsLoopDisabled_StopsAtZero()
+	public void Update_BackwardsNoLoop_StopsAtZero()
 	{
 		DrModelInstance instance = CreateInstance();
-		var controller = new AnimationController(instance)
-		{
-			Loop = false,
-			PlayBackwards = true
-		};
-		controller.Play("Move");
+		var controller = new AnimationController(instance);
+		controller.Play("Move", AnimationFlags.PlayBackwards);
 
 		controller.Update(TimeSpan.FromSeconds(2));
 
@@ -349,12 +324,8 @@ public sealed class AnimationControllerTests
 	public void Resume_BackwardsAtStart_RestartsFromEnd()
 	{
 		DrModelInstance instance = CreateInstance();
-		var controller = new AnimationController(instance)
-		{
-			Loop = false,
-			PlayBackwards = true
-		};
-		controller.Play("Move");
+		var controller = new AnimationController(instance);
+		controller.Play("Move", AnimationFlags.PlayBackwards);
 		controller.Update(TimeSpan.FromSeconds(2));
 		Assert.False(controller.IsPlaying);
 
@@ -421,6 +392,109 @@ public sealed class AnimationControllerTests
 	}
 
 	[Fact]
+	public void Play_Flags_AppliesFlagsToPlayback()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+
+		controller.Play("Move", AnimationFlags.Loop | AnimationFlags.PlayBackwards);
+
+		Assert.Equal(AnimationFlags.Loop | AnimationFlags.PlayBackwards, controller.Flags);
+		Assert.Equal(TimeSpan.FromSeconds(1), controller.Time);
+		Assert.Equal(new Vector3(2, 0, 0), instance.GetLocalTransform(1).Translation);
+	}
+
+	[Fact]
+	public void Play_WithoutFlags_DefaultsToNone()
+	{
+		var controller = new AnimationController(CreateInstance());
+
+		controller.Play("Move");
+
+		Assert.Equal(AnimationFlags.None, controller.Flags);
+	}
+
+	[Fact]
+	public void Crossfade_Flags_AppliesFlagsToIncomingClip()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(200), AnimationFlags.PlayBackwards);
+
+		Assert.Equal(AnimationFlags.PlayBackwards, controller.Flags);
+		Assert.Equal(controller.Duration, controller.Time);
+	}
+
+	[Fact]
+	public void Crossfade_SameClipWithDifferentFlags_IsNoOp()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+
+		controller.Crossfade("Move", TimeSpan.FromMilliseconds(200), AnimationFlags.Loop);
+
+		Assert.Equal(AnimationFlags.None, controller.Flags);
+	}
+
+	[Fact]
+	public void Crossfade_NoCurrentClip_AppliesFlags()
+	{
+		var controller = new AnimationController(CreateInstance());
+
+		controller.Crossfade("Move", TimeSpan.FromMilliseconds(200), AnimationFlags.PlayBackwards);
+
+		Assert.Equal(AnimationFlags.PlayBackwards, controller.Flags);
+		Assert.Equal(controller.Duration, controller.Time);
+	}
+
+	[Fact]
+	public void Crossfade_FlagsTakeEffectAfterBlend()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(1000));
+
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(200), AnimationFlags.Loop);
+
+		// Past the clip end: with the Loop flag the incoming clip wraps instead of stopping.
+		controller.Update(TimeSpan.FromMilliseconds(1300));
+
+		Assert.Equal(TimeSpan.FromMilliseconds(300), controller.Time);
+		Assert.True(controller.IsPlaying);
+		Assert.False(controller.IsCrossfading);
+	}
+
+	[Fact]
+	public void Crossfade_ZeroDuration_AppliesFlags()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+
+		controller.Crossfade("Other", TimeSpan.Zero, AnimationFlags.PlayBackwards);
+
+		Assert.Equal(AnimationFlags.PlayBackwards, controller.Flags);
+		Assert.Equal(controller.Duration, controller.Time);
+	}
+
+	[Fact]
+	public void Crossfade_UnknownClipWithFlags_ReturnsFalseAndKeepsFlags()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+
+		bool result = controller.Crossfade(
+			"Missing",
+			TimeSpan.FromMilliseconds(200),
+			AnimationFlags.Loop);
+
+		Assert.False(result);
+		Assert.Equal(AnimationFlags.None, controller.Flags);
+	}
+
+	[Fact]
 	public void Crossfade_SameClip_DoesNotRestart()
 	{
 		var controller = new AnimationController(CreateInstance());
@@ -431,6 +505,98 @@ public sealed class AnimationControllerTests
 
 		Assert.Equal(TimeSpan.FromMilliseconds(500), controller.Time);
 		Assert.False(controller.IsCrossfading);
+	}
+
+	[Fact]
+	public void Crossfade_OutgoingClipAdvancesBackwards_WhenItHasPlayBackwardsFlag()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move", AnimationFlags.PlayBackwards);
+		Assert.Equal(TimeSpan.FromSeconds(1), controller.Time);
+
+		// "ChildOnly" animates bone 0 only, so bone 1 follows the outgoing clip. The outgoing
+		// clip keeps reversing even though the incoming clip plays forwards:
+		// 1000 ms - 200 ms = 800 ms, so X is 1.6 rather than 0.4.
+		controller.Crossfade("ChildOnly", TimeSpan.FromMilliseconds(1000));
+
+		controller.Update(TimeSpan.FromMilliseconds(200));
+
+		Assert.Equal(1.6f, instance.GetLocalTransform(1).Translation.X, 0.0001f);
+	}
+
+	[Fact]
+	public void Crossfade_OutgoingClipAdvancesForwards_WhenIncomingPlaysBackwards()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move", AnimationFlags.Loop);
+		controller.Update(TimeSpan.FromMilliseconds(700));
+
+		// The incoming clip's PlayBackwards flag must not reverse the outgoing clip:
+		// 700 ms + 200 ms = 900 ms, so X is 1.8 rather than 1.0.
+		controller.Crossfade(
+			"ChildOnly",
+			TimeSpan.FromMilliseconds(1000),
+			AnimationFlags.PlayBackwards);
+
+		controller.Update(TimeSpan.FromMilliseconds(200));
+
+		Assert.Equal(1.8f, instance.GetLocalTransform(1).Translation.X, 0.0001f);
+	}
+
+	[Fact]
+	public void Crossfade_OutgoingClipWithoutLoop_HoldsEndFrame()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move");
+		controller.Update(TimeSpan.FromMilliseconds(700));
+
+		// The outgoing clip has no Loop flag, so it holds its end frame instead of wrapping.
+		controller.Crossfade("ChildOnly", TimeSpan.FromMilliseconds(2000));
+
+		controller.Update(TimeSpan.FromMilliseconds(600));
+
+		Assert.Equal(2f, instance.GetLocalTransform(1).Translation.X, 0.0001f);
+	}
+
+	[Fact]
+	public void Crossfade_OutgoingClipWithLoop_WrapsPastItsEnd()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move", AnimationFlags.Loop);
+		controller.Update(TimeSpan.FromMilliseconds(900));
+
+		// 900 ms + 200 ms wraps to 100 ms, so X is 0.2.
+		controller.Crossfade("ChildOnly", TimeSpan.FromMilliseconds(2000));
+
+		controller.Update(TimeSpan.FromMilliseconds(200));
+
+		Assert.Equal(0.2f, instance.GetLocalTransform(1).Translation.X, 0.0001f);
+	}
+
+	[Fact]
+	public void Crossfade_IncomingAndOutgoingFlagsAreIndependent()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		controller.Play("Move", AnimationFlags.Loop);
+		controller.Update(TimeSpan.FromMilliseconds(700));
+
+		controller.Crossfade("Other", TimeSpan.FromMilliseconds(1000), AnimationFlags.PlayBackwards);
+
+		// The incoming clip starts from its end because of its own PlayBackwards flag.
+		Assert.Equal(TimeSpan.FromSeconds(1), controller.Time);
+		Assert.Equal(AnimationFlags.PlayBackwards, controller.Flags);
+
+		// Half-way through, the blend sits between the incoming pose (X=4) and the outgoing
+		// clip's pose at 700 ms + 500 ms, which wraps to 200 ms (X=0.4).
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		Assert.InRange(instance.GetLocalTransform(1).Translation.X, 0.5f, 3.9f);
+		Assert.True(controller.IsCrossfading);
 	}
 
 	[Fact]

@@ -57,9 +57,15 @@ internal sealed class Scene : IDisposable
 	public DrModelMeshPart Field { get; }
 
 	/// <summary>
-	/// Gets the character's position on the field.
+	/// Gets the character's position on the field. The Y component is always zero; use
+	/// <see cref="Height"/> for the vertical offset.
 	/// </summary>
 	public Vector3 Position { get; private set; }
+
+	/// <summary>
+	/// Gets or sets the character's height above the field, used while jumping.
+	/// </summary>
+	public float Height { get; set; }
 
 	/// <summary>
 	/// Gets the character's facing direction in world space.
@@ -132,7 +138,7 @@ internal sealed class Scene : IDisposable
 
 		Matrix transform =
 			Matrix.CreateRotationY(_facing)
-			* Matrix.CreateTranslation(Position);
+			* Matrix.CreateTranslation(Position + Vector3.Up * Height);
 
 		Instance.SetLocalTransform(root.Index, transform);
 	}

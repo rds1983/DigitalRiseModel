@@ -26,9 +26,11 @@ Drag to orbit, the mouse wheel zooms, Space pauses the spin, and Escape exits.
 ## Character
 
 Loads a skinned glTF character, moves it across a field built with
-`MeshPrimitives.CreatePlaneLines`, and switches between the `Idle` and `Run` clips. The camera
-follows the character's back, the mouse turns the character and pitches the camera like a
-third-person game, and Escape toggles mouse lock.
+`MeshPrimitives.CreatePlaneLines`, and switches between the `Idle` and `Run` clips with
+crossfades. Pressing Space jumps: the character follows a simple gravity arc and plays the
+model's `JumpStart` and `JumpEnd` clips. The camera follows the character's back, the mouse
+turns the character and pitches the camera like a third-person game, and Escape toggles mouse
+lock.
 
 ![Character sample with the field grid, character and UI panels](images/samples-character.png)
 
@@ -37,6 +39,7 @@ dotnet run --project Samples/Character
 ```
 
 - `W` / `A` / `S` / `D`: move relative to facing.
+- `Space`: jump.
 - Mouse: turn the character, look up and down.
 - `Escape`: toggle mouse lock. While locked the cursor is hidden; when unlocked you can use the
   window normally.

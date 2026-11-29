@@ -15,6 +15,7 @@ public sealed class AnimationController
 	private float _speed = 1f;
 
 	private AnimationClip? _fadeFromClip;
+	private AnimationFlags _fadeFromFlags;
 	private TimeSpan _fadeFromTime;
 	private TimeSpan _fadeDuration;
 	private TimeSpan _fadeElapsed;
@@ -63,10 +64,21 @@ public sealed class AnimationController
 	public bool IsPlaying => _isPlaying;
 
 	/// <summary>
-	/// Gets or sets a value indicating whether playback loops when it reaches the end
-	/// of the clip. Defaults to <see langword="true"/>.
+	/// Gets or sets the flags that control playback: <see cref="AnimationFlags.Loop"/> and
+	/// <see cref="AnimationFlags.PlayBackwards"/>. Defaults to <see cref="AnimationFlags.None"/>,
+	/// which plays once, forwards.
 	/// </summary>
-	public bool Loop { get; set; } = true;
+	public AnimationFlags Flags { get; set; }
+
+	/// <summary>
+	/// Gets a value indicating whether playback is looping.
+	/// </summary>
+	private bool Loop => (Flags & AnimationFlags.Loop) != 0;
+
+	/// <summary>
+	/// Gets a value indicating whether playback runs in reverse.
+	/// </summary>
+	private bool PlayBackwards => (Flags & AnimationFlags.PlayBackwards) != 0;
 
 	/// <summary>
 	/// Gets or sets the playback speed multiplier. The value must be non-negative;
@@ -84,12 +96,6 @@ public sealed class AnimationController
 	}
 
 	/// <summary>
-	/// Gets or sets a value indicating whether the clip plays in reverse.
-	/// Defaults to <see langword="false"/>.
-	/// </summary>
-	public bool PlayBackwards { get; set; }
-
-	/// <summary>
 	/// Gets a value indicating whether a crossfade is currently in progress.
 	/// </summary>
 	public bool IsCrossfading => _fadeFromClip is not null;
@@ -98,11 +104,14 @@ public sealed class AnimationController
 	/// Plays a clip by name from <see cref="DrModel.Animations"/>.
 	/// </summary>
 	/// <param name="clipName">The clip name.</param>
+	/// <param name="flags">
+	/// Playback flags applied before the clip starts. Defaults to <see cref="AnimationFlags.None"/>.
+	/// </param>
 	/// <returns>
 	/// <see langword="true"/> if the clip was found and started; otherwise, <see langword="false"/>.
 	/// </returns>
 	/// <exception cref="ArgumentNullException"><paramref name="clipName"/> is <see langword="null"/>.</exception>
-	public bool Play(string clipName)
+	public bool Play(string clipName, AnimationFlags flags = AnimationFlags.None)
 	{
 		ArgumentNullException.ThrowIfNull(clipName);
 
@@ -111,7 +120,7 @@ public sealed class AnimationController
 			return false;
 		}
 
-		Play(clip);
+		Play(clip, flags);
 		return true;
 	}
 
@@ -120,11 +129,15 @@ public sealed class AnimationController
 	/// then the clip's first frame is applied.
 	/// </summary>
 	/// <param name="clip">The clip to play.</param>
+	/// <param name="flags">
+	/// Playback flags applied before the clip starts. Defaults to <see cref="AnimationFlags.None"/>.
+	/// </param>
 	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
-	public void Play(AnimationClip clip)
+	public void Play(AnimationClip clip, AnimationFlags flags = AnimationFlags.None)
 	{
 		ArgumentNullException.ThrowIfNull(clip);
 
+		Flags = flags;
 		ResetToBindPose();
 		_fadeFromClip = null;
 		_currentClip = clip;
@@ -143,11 +156,17 @@ public sealed class AnimationController
 	/// <param name="crossfadeDuration">
 	/// The blend duration. Zero or negative starts the clip immediately without blending.
 	/// </param>
+	/// <param name="flags">
+	/// Playback flags applied before the clip starts. Defaults to <see cref="AnimationFlags.None"/>.
+	/// </param>
 	/// <returns>
 	/// <see langword="true"/> if the clip was found and started; otherwise, <see langword="false"/>.
 	/// </returns>
 	/// <exception cref="ArgumentNullException"><paramref name="clipName"/> is <see langword="null"/>.</exception>
-	public bool Crossfade(string clipName, TimeSpan crossfadeDuration)
+	public bool Crossfade(
+		string clipName,
+		TimeSpan crossfadeDuration,
+		AnimationFlags flags = AnimationFlags.None)
 	{
 		ArgumentNullException.ThrowIfNull(clipName);
 
@@ -156,7 +175,7 @@ public sealed class AnimationController
 			return false;
 		}
 
-		Crossfade(clip, crossfadeDuration);
+		Crossfade(clip, crossfadeDuration, flags);
 		return true;
 	}
 
@@ -167,6 +186,9 @@ public sealed class AnimationController
 	/// <param name="clip">The clip to fade to.</param>
 	/// <param name="crossfadeDuration">
 	/// The blend duration. Zero or negative starts the clip immediately without blending.
+	/// </param>
+	/// <param name="flags">
+	/// Playback flags applied before the clip starts. Defaults to <see cref="AnimationFlags.None"/>.
 	/// </param>
 	/// <remarks>
 	/// <para>
@@ -179,7 +201,10 @@ public sealed class AnimationController
 	/// </para>
 	/// </remarks>
 	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
-	public void Crossfade(AnimationClip clip, TimeSpan crossfadeDuration)
+	public void Crossfade(
+		AnimationClip clip,
+		TimeSpan crossfadeDuration,
+		AnimationFlags flags = AnimationFlags.None)
 	{
 		ArgumentNullException.ThrowIfNull(clip);
 
@@ -191,16 +216,21 @@ public sealed class AnimationController
 
 		if (crossfadeDuration <= TimeSpan.Zero || _currentClip is null)
 		{
-			Play(clip);
+			Play(clip, flags);
 			return;
 		}
 
 		// Capture the pose that is on screen right now; it becomes the outgoing side of the
-		// blend so the transition starts exactly where the previous clip left off.
+		// blend so the transition starts exactly where the previous clip left off. Its flags
+		// are captured too, so the outgoing clip keeps its own loop/reverse behaviour while
+		// the incoming clip uses the flags passed in.
 		_fadeFromClip = _currentClip;
+		_fadeFromFlags = Flags;
 		_fadeFromTime = _time;
 		_fadeDuration = crossfadeDuration;
 		_fadeElapsed = TimeSpan.Zero;
+
+		Flags = flags;
 
 		_currentClip = clip;
 		_time = PlayBackwards
@@ -304,12 +334,15 @@ public sealed class AnimationController
 		}
 
 		// The outgoing clip keeps advancing even while playback is paused, so a crossfade can
-		// finish without the incoming clip moving.
+		// finish without the incoming clip moving. It advances with the flags it was playing
+		// under, not the ones the incoming clip was started with.
 		if (_fadeFromClip is not null)
 		{
+			bool fadeFromBackwards = (_fadeFromFlags & AnimationFlags.PlayBackwards) != 0;
+
 			_fadeElapsed += deltaTime;
 			_fadeFromTime += TimeSpan.FromTicks(
-				(long)(deltaTime.Ticks * (double)Speed * (PlayBackwards ? -1.0 : 1.0)));
+				(long)(deltaTime.Ticks * (double)Speed * (fadeFromBackwards ? -1.0 : 1.0)));
 
 			if (_fadeElapsed >= _fadeDuration)
 			{
@@ -459,7 +492,9 @@ public sealed class AnimationController
 			return;
 		}
 
-		TimeSpan outgoingTime = WrapTime(_fadeFromTime, TimeSpan.FromSeconds(_fadeFromClip.Duration));
+		TimeSpan outgoingTime = ClampFadeTime(
+			_fadeFromTime,
+			TimeSpan.FromSeconds(_fadeFromClip.Duration));
 
 		foreach (AnimationChannel channel in _fadeFromClip.Channels)
 		{
@@ -505,21 +540,35 @@ public sealed class AnimationController
 		return Math.Clamp(amount, 0f, 1f);
 	}
 
-	private static TimeSpan WrapTime(TimeSpan time, TimeSpan duration)
+	/// <summary>
+	/// Maps the outgoing clip's time onto its range using the flags it was playing under, so a
+	/// looping clip wraps and a non-looping one holds on its end frame.
+	/// </summary>
+	private TimeSpan ClampFadeTime(TimeSpan time, TimeSpan duration)
 	{
 		if (duration <= TimeSpan.Zero)
 		{
 			return TimeSpan.Zero;
 		}
 
-		long ticks = time.Ticks % duration.Ticks;
-
-		if (ticks < 0)
+		if ((_fadeFromFlags & AnimationFlags.Loop) != 0)
 		{
-			ticks += duration.Ticks;
+			long ticks = time.Ticks % duration.Ticks;
+
+			if (ticks < 0)
+			{
+				ticks += duration.Ticks;
+			}
+
+			return TimeSpan.FromTicks(ticks);
 		}
 
-		return TimeSpan.FromTicks(ticks);
+		if (time < TimeSpan.Zero)
+		{
+			return TimeSpan.Zero;
+		}
+
+		return time > duration ? duration : time;
 	}
 
 	private static bool AnimatesBone(AnimationClip? clip, int boneIndex)

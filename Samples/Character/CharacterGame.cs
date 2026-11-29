@@ -22,6 +22,8 @@ internal sealed class CharacterGame : Game
 {
 	private const string IdleClip = "Idle";
 	private const string RunClip = "Run";
+	private const string JumpStartClip = "JumpStart";
+	private const string JumpEndClip = "JumpEnd";
 
 	private const float TurnPerPixel = 0.005f;
 	private const float PitchPerPixel = 0.004f;
@@ -32,6 +34,15 @@ internal sealed class CharacterGame : Game
 
 	/// <summary>Blend time when switching between the idle and run clips.</summary>
 	private static readonly TimeSpan CrossfadeDuration = TimeSpan.FromMilliseconds(200);
+
+	/// <summary>Upward speed at takeoff.</summary>
+	private const float JumpSpeed = 5f;
+
+	/// <summary>Downward acceleration while airborne.</summary>
+	private const float Gravity = 16f;
+
+	/// <summary>Shortest time the landing pose is held after touch-down.</summary>
+	private static readonly TimeSpan MinLandingHold = TimeSpan.FromMilliseconds(120);
 
 	private readonly GraphicsDeviceManager _graphics;
 	private readonly CommandLineOptions _options;
@@ -50,6 +61,19 @@ internal sealed class CharacterGame : Game
 	private float _cameraPitch = 0.25f;
 	private bool _mouseLocked = true;
 	private bool _escapeWasDown;
+	private bool _spaceWasDown;
+
+	/// <summary>Current vertical speed while airborne.</summary>
+	private float _verticalSpeed;
+
+	/// <summary>True while the character is in the air or playing the landing clip.</summary>
+	private bool _isJumping;
+
+	/// <summary>Time spent playing the landing clip after touching down.</summary>
+	private TimeSpan _landingTime;
+
+	/// <summary>True once the character has started descending and the landing clip is playing.</summary>
+	private bool _descentStarted;
 
 	public CharacterGame(CommandLineOptions options)
 	{
@@ -85,7 +109,7 @@ internal sealed class CharacterGame : Game
 		_renderer = new Renderer(GraphicsDevice);
 
 		CreateUI();
-		PlayClip(IdleClip);
+		PlayClip(IdleClip, AnimationFlags.Loop);
 
 		// Start locked so the mouse drives the camera immediately.
 		Mouse.SetPosition(
@@ -125,8 +149,21 @@ internal sealed class CharacterGame : Game
 			TurnFromMouse();
 		}
 
-		_scene.Move(GetMoveInput(keyboard), deltaSeconds);
-		PlayClip(_scene.IsMoving ? RunClip : IdleClip);
+		Vector2 moveInput = GetMoveInput(keyboard);
+		bool moving = moveInput != Vector2.Zero;
+
+		UpdateJump(
+			keyboard.IsKeyDown(Keys.Space),
+			moving,
+			gameTime.ElapsedGameTime,
+			deltaSeconds);
+
+		_scene.Move(moveInput, deltaSeconds);
+
+		if (!_isJumping)
+		{
+			PlayClip(moving ? RunClip : IdleClip, AnimationFlags.Loop);
+		}
 
 		_animation?.Update(gameTime.ElapsedGameTime);
 
@@ -134,6 +171,115 @@ internal sealed class CharacterGame : Game
 		_scene.ApplyTransform();
 
 		base.Update(gameTime);
+	}
+
+	/// <summary>
+	/// Runs the jump on Space: a vertical arc driven by simple gravity. <c>JumpStart</c> plays on
+	/// takeoff and <c>JumpEnd</c> takes over at the apex, because that clip is itself the fall and
+	/// landing. Playing it only at touch-down would show the descent twice.
+	/// </summary>
+	/// <param name="spaceDown">Whether Space is held this frame.</param>
+	/// <param name="moving">
+	/// Whether the player is asking to move. Landing while this is set returns to the run clip
+	/// immediately instead of holding the landing pose, so the feet do not slide.
+	/// </param>
+	/// <param name="deltaTime">Elapsed time.</param>
+	/// <param name="deltaSeconds">Elapsed time in seconds.</param>
+	private void UpdateJump(
+		bool spaceDown,
+		bool moving,
+		TimeSpan deltaTime,
+		float deltaSeconds)
+	{
+		if (_scene is null)
+		{
+			return;
+		}
+
+		if (spaceDown && !_spaceWasDown && !_isJumping)
+		{
+			_isJumping = true;
+			_verticalSpeed = JumpSpeed;
+			_landingTime = TimeSpan.Zero;
+			_descentStarted = false;
+			PlayClip(JumpStartClip, AnimationFlags.None);
+		}
+
+		_spaceWasDown = spaceDown;
+
+		if (!_isJumping)
+		{
+			return;
+		}
+
+		if (_scene.Height > 0f || _verticalSpeed > 0f)
+		{
+			// Airborne: integrate the arc.
+			_verticalSpeed -= Gravity * deltaSeconds;
+			_scene.Height = MathF.Max(0f, _scene.Height + _verticalSpeed * deltaSeconds);
+
+			// JumpEnd is itself the fall-and-land animation, so it starts at the apex where the
+			// physical descent begins. Starting it at touch-down would show the descent twice:
+			// once from gravity, then again from the clip.
+			if (!_descentStarted && _verticalSpeed <= 0f)
+			{
+				_descentStarted = true;
+				PlayClip(JumpEndClip, AnimationFlags.None);
+			}
+
+			if (_scene.Height <= 0f && _verticalSpeed <= 0f)
+			{
+				_scene.Height = 0f;
+				_verticalSpeed = 0f;
+				_landingTime = TimeSpan.Zero;
+
+				// The arc ended without passing through an apex (for example a tiny delta time),
+				// so the landing clip still has to be started.
+				if (!_descentStarted)
+				{
+					_descentStarted = true;
+					PlayClip(JumpEndClip, AnimationFlags.None, hardCut: true);
+				}
+
+				// Running landings hand straight back to the run cycle. Holding the landing pose
+				// while the character keeps travelling would drag planted feet across the ground.
+				if (moving)
+				{
+					EndJump(RunClip);
+				}
+			}
+
+			return;
+		}
+
+		// On the ground: let the landing clip settle, then hand back to idle. A player who starts
+		// moving during the settle resumes the run immediately instead of sliding on planted feet.
+		_landingTime += deltaTime;
+
+		if (moving)
+		{
+			EndJump(RunClip);
+			return;
+		}
+
+		bool landingFinished = _animation is null
+			|| !_animation.IsPlaying
+			|| _animation.Time >= _animation.Duration;
+
+		if (_landingTime >= MinLandingHold && landingFinished)
+		{
+			EndJump(IdleClip);
+		}
+	}
+
+	/// <summary>
+	/// Leaves the jump state and returns to a locomotion clip.
+	/// </summary>
+	/// <param name="clipName">The locomotion clip to crossfade into.</param>
+	private void EndJump(string clipName)
+	{
+		_isJumping = false;
+		PlayClip(clipName, AnimationFlags.Loop);
 	}
 
 	protected override void Draw(GameTime gameTime)
@@ -152,8 +298,10 @@ internal sealed class CharacterGame : Game
 
 		base.Draw(gameTime);
 
+		++_drawFrame;
+
 		if (_options.ScreenshotPath is { } screenshotPath
-			&& ++_drawFrame == _options.ScreenshotFrame)
+			&& _drawFrame == _options.ScreenshotFrame)
 		{
 			ScreenshotWriter.Save(GraphicsDevice, screenshotPath);
 			Exit();
@@ -313,14 +461,26 @@ internal sealed class CharacterGame : Game
 		return input;
 	}
 
-	private void PlayClip(string clipName)
+	/// <param name="clipName">The clip to play.</param>
+	/// <param name="flags">Playback flags for the clip.</param>
+	/// <param name="hardCut">
+	/// If <see langword="true"/>, cuts to the clip instead of crossfading into it.
+	/// </param>
+	private void PlayClip(
+		string clipName,
+		AnimationFlags flags,
+		bool hardCut = false)
 	{
 		if (_animation is null || _currentClip == clipName)
 		{
 			return;
 		}
 
-		if (_animation.Crossfade(clipName, CrossfadeDuration))
+		bool applied = hardCut
+			? _animation.Play(clipName, flags)
+			: _animation.Crossfade(clipName, CrossfadeDuration, flags);
+
+		if (applied)
 		{
 			_currentClip = clipName;
 		}

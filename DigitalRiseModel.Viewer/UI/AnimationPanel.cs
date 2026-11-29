@@ -29,15 +29,18 @@ namespace DigitalRiseModel.Viewer.UI
 			_animationCombo.SelectedIndexChanged += (_, _) => PlaySelectedAnimation();
 			_playPauseButton.Click += (_, _) => TogglePlayback();
 			_stopButton.Click += (_, _) => StopPlayback();
-			_loopButton.IsCheckedChanged += (_, _) => _animation.Loop = _loopButton.IsChecked;
+			_loopButton.IsCheckedChanged += (_, _) => SetLoop(_loopButton.IsChecked);
 			_playBackwardsButton.IsCheckedChanged += (_, _) =>
 				SetPlayBackwards(_playBackwardsButton.IsChecked);
 			_speedSlider.ValueChangedByUser += (_, args) => SetSpeed(args.NewValue);
 			_timeSlider.ValueChangedByUser += (_, args) =>
 				Seek(TimeSpan.FromSeconds(args.NewValue));
 
-			_loopButton.IsChecked = _animation.Loop;
-			_playBackwardsButton.IsChecked = _animation.PlayBackwards;
+			bool loop = (_animation.Flags & AnimationFlags.Loop) != 0;
+			bool playBackwards = (_animation.Flags & AnimationFlags.PlayBackwards) != 0;
+
+			_loopButton.IsChecked = loop;
+			_playBackwardsButton.IsChecked = playBackwards;
 			_speedSlider.Value = _animation.Speed;
 
 			if (_animationNames.Length > 0)
@@ -71,9 +74,11 @@ namespace DigitalRiseModel.Viewer.UI
 
 			_speedLabel.Text = $"{_animation.Speed:F2}x";
 
-			if (_playBackwardsButton.IsChecked != _animation.PlayBackwards)
+			bool playBackwards = (_animation.Flags & AnimationFlags.PlayBackwards) != 0;
+
+			if (_playBackwardsButton.IsChecked != playBackwards)
 			{
-				_playBackwardsButton.IsChecked = _animation.PlayBackwards;
+				_playBackwardsButton.IsChecked = playBackwards;
 			}
 		}
 
@@ -86,10 +91,8 @@ namespace DigitalRiseModel.Viewer.UI
 				return;
 			}
 
-			_animation.Loop = _loopButton.IsChecked;
-			_animation.PlayBackwards = _playBackwardsButton.IsChecked;
 			_animation.Speed = _speedSlider.Value;
-			_animation.Play(_animationNames[index]);
+			_animation.Play(_animationNames[index], GetFlags());
 			Update();
 		}
 
@@ -119,9 +122,21 @@ namespace DigitalRiseModel.Viewer.UI
 			Update();
 		}
 
+		private void SetLoop(bool loop)
+		{
+			SetFlag(AnimationFlags.Loop, loop);
+		}
+
 		private void SetPlayBackwards(bool playBackwards)
 		{
-			_animation.PlayBackwards = playBackwards;
+			bool changed = ((_animation.Flags & AnimationFlags.PlayBackwards) != 0) != playBackwards;
+
+			SetFlag(AnimationFlags.PlayBackwards, playBackwards);
+
+			if (!changed)
+			{
+				return;
+			}
 
 			if (playBackwards && _animation.Time <= TimeSpan.Zero)
 			{
@@ -133,6 +148,33 @@ namespace DigitalRiseModel.Viewer.UI
 			}
 
 			Update();
+		}
+
+		private void SetFlag(AnimationFlags flag, bool enabled)
+		{
+			_animation.Flags = enabled
+				? _animation.Flags | flag
+				: _animation.Flags & ~flag;
+		}
+
+		/// <summary>
+		/// Reads the checkbox state into the flags passed to <see cref="AnimationController.Play"/>.
+		/// </summary>
+		private AnimationFlags GetFlags()
+		{
+			AnimationFlags flags = AnimationFlags.None;
+
+			if (_loopButton.IsChecked)
+			{
+				flags |= AnimationFlags.Loop;
+			}
+
+			if (_playBackwardsButton.IsChecked)
+			{
+				flags |= AnimationFlags.PlayBackwards;
+			}
+
+			return flags;
 		}
 
 		private void SetSpeed(float speed)
