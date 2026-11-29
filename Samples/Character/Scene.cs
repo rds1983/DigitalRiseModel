@@ -31,7 +31,7 @@ internal sealed class Scene : IDisposable
 	/// across the back to the opposite knee, which is how the reference image carries it. +X is
 	/// the character's left and -X its right; -Z is its back.
 	/// </summary>
-	private static readonly Vector3 SwordPommelAnchor = new(-0.13f, 1.64f, -0.18f);
+	private static readonly Vector3 SwordPommelAnchor = new(-0.18f, 1.85f, -0.18f);
 
 	/// <summary>
 	/// Lean of the blade away from vertical. Positive tips the tip toward +X, the character's
@@ -43,7 +43,7 @@ internal sealed class Scene : IDisposable
 	/// Length of the carried sword in world units. The character is about 1.75 units tall, and a
 	/// greatsword on the back covers roughly three quarters of that.
 	/// </summary>
-	private const float SwordWorldLength = 1.30f;
+	private const float SwordWorldLength = 1.40f;
 
 	/// <summary>
 	/// The character's facing angle around the Y axis, in radians.
