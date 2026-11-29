@@ -32,16 +32,73 @@ internal sealed class CharacterGame : Game
 	private const string SlashGreatSwordClip = "SlashGreatSword";
 
 	/// <summary>
-	/// Where the sword currently is: on the back, moving to the hand, held, moving back, or
-	/// swinging.
+	/// Where the sword currently is: on the back, moving to the hand, held, or moving back.
 	/// </summary>
 	private enum WeaponState
 	{
 		Sheathed,
 		Drawing,
 		Drawn,
+		Sheathing
+	}
+
+	/// <summary>
+	/// Actions the character can perform with the drawn sword. Each is layered over locomotion:
+	/// the action owns the upper body while the run or idle clip keeps the legs moving.
+	/// </summary>
+	private enum WeaponAction
+	{
+		None,
+		Drawing,
 		Sheathing,
 		Slashing
+	}
+
+	/// <summary>One layered action clip: the same action over each locomotion base.</summary>
+	private sealed class ActionBlend
+	{
+		private readonly AnimationBlendLayer _runAction;
+		private readonly AnimationBlendLayer _idleAction;
+
+		public ActionBlend(
+			BlendedAnimationClip overRun,
+			BlendedAnimationClip overIdle,
+			AnimationBlendLayer runAction,
+			AnimationBlendLayer idleAction,
+			TimeSpan duration)
+		{
+			OverRun = overRun;
+			OverIdle = overIdle;
+			_runAction = runAction;
+			_idleAction = idleAction;
+			Duration = duration;
+		}
+
+		/// <summary>Gets the action over the run cycle.</summary>
+		public BlendedAnimationClip OverRun { get; }
+
+		/// <summary>Gets the action over the greatsword idle.</summary>
+		public BlendedAnimationClip OverIdle { get; }
+
+		/// <summary>Gets the action's own length, which can be shorter than a looping base.</summary>
+		public TimeSpan Duration { get; }
+
+		/// <summary>Gets the blend that matches whether the character is moving.</summary>
+		public BlendedAnimationClip For(bool moving)
+		{
+			return moving ? OverRun : OverIdle;
+		}
+
+		/// <summary>
+		/// Returns this action with its clip played backwards, which turns the draw into the
+		/// sheath. Both the run and idle variants are flipped.
+		/// </summary>
+		public ActionBlend WithReversedAction()
+		{
+			_runAction.Flags = AnimationFlags.PlayBackwards;
+			_idleAction.Flags = AnimationFlags.PlayBackwards;
+			return this;
+		}
 	}
 
 	private const float TurnPerPixel = 0.005f;
@@ -118,23 +175,25 @@ internal sealed class CharacterGame : Game
 	/// <summary>Current weapon state; the sword is sheathed on the back by default.</summary>
 	private WeaponState _weaponState = WeaponState.Sheathed;
 
+	/// <summary>Draw, sheath and slash blends, each over the run and idle bases.</summary>
+	private ActionBlend? _drawBlend;
+	private ActionBlend? _sheathBlend;
+	private ActionBlend? _slashBlend;
+
+	/// <summary>The upper-body action currently layered over locomotion, if any.</summary>
+	private WeaponAction _action;
+
+	/// <summary>Time elapsed in the current layered action, used to end it and to re-seek on a base switch.</summary>
+	private TimeSpan _actionElapsed;
+
+	/// <summary>Length of the current layered action.</summary>
+	private TimeSpan _actionDuration;
+
 	/// <summary>True while the R key is held, so a press is handled once.</summary>
 	private bool _drawWasDown;
 
 	/// <summary>True while the left mouse button is held, so a click slashes once.</summary>
 	private bool _slashWasDown;
-
-	/// <summary>Slash over the run cycle, used while the character is moving.</summary>
-	private BlendedAnimationClip? _slashRunBlend;
-
-	/// <summary>Slash over the greatsword idle, used while the character stands still.</summary>
-	private BlendedAnimationClip? _slashIdleBlend;
-
-	/// <summary>Time elapsed in the current slash, used to end it and to re-seek after a base switch.</summary>
-	private TimeSpan _slashElapsed;
-
-	/// <summary>Length of the slash clip, which is shorter than the idle it can be layered over.</summary>
-	private TimeSpan _slashDuration;
 
 	/// <summary>Elapsed time of the current frame, used to advance the slash independently of the clip.</summary>
 	private TimeSpan _lastDeltaTime;
@@ -173,7 +232,7 @@ internal sealed class CharacterGame : Game
 		_animation = new AnimationController(_scene.Instance);
 		_renderer = new Renderer(GraphicsDevice);
 
-		CreateSlashBlends(model);
+		CreateActionBlends(model);
 
 		CreateUI();
 		PlayClip(IdleClip, AnimationFlags.Loop);
@@ -187,18 +246,21 @@ internal sealed class CharacterGame : Game
 	}
 
 	/// <summary>
-	/// Builds the two layered slash clips: the slash on top of the run cycle and on top of the
-	/// greatsword idle. The slash clip animates the whole body, so it is the layer that owns the
-	/// upper body and locomotion owns the lower body. Both base layers loop so the legs keep
-	/// cycling while the slash plays, and the controller re-seeks the blended time to switch
-	/// between the two bases without restarting the swing.
+	/// Builds the layered action clips for drawing, sheathing and slashing. Each of those clips
+	/// animates the whole body, so it becomes the upper-body layer while the run or greatsword
+	/// idle loops underneath it as the lower-body layer. That lets the character draw, sheathe or
+	/// slash while running, and start or stop moving mid-action without interrupting it. The
+	/// controller re-seeks the blended time to switch bases without restarting the action.
 	/// </summary>
 	/// <param name="model">The character model that provides the clips and bones.</param>
-	private void CreateSlashBlends(DrModel model)
+	private void CreateActionBlends(DrModel model)
 	{
-		if (!model.Animations.TryGetValue(SlashGreatSwordClip, out AnimationClip? slash)
-			|| !model.Animations.TryGetValue(RunGreatSwordClip, out AnimationClip? run)
-			|| !model.Animations.TryGetValue(IdleGreatSwordClip, out AnimationClip? idle))
+		if (!model.Animations.TryGetValue(DrawGreatSwordClip, out AnimationClip? draw)
+			|| !model.Animations.TryGetValue(SlashGreatSwordClip, out AnimationClip? slash)
+			|| !model.Animations.TryGetValue(RunClip, out AnimationClip? run)
+			|| !model.Animations.TryGetValue(IdleClip, out AnimationClip? idle)
+			|| !model.Animations.TryGetValue(RunGreatSwordClip, out AnimationClip? runGreatSword)
+			|| !model.Animations.TryGetValue(IdleGreatSwordClip, out AnimationClip? idleGreatSword))
 		{
 			return;
 		}
@@ -206,20 +268,42 @@ internal sealed class CharacterGame : Game
 		HashSet<int> lowerBody = GetLowerBodyBones(model);
 		HashSet<int> upperBody = GetUpperBodyBones(model, lowerBody);
 
-		_slashDuration = TimeSpan.FromSeconds(slash.Duration);
-		_slashRunBlend = CreateSlashBlend(run, slash, lowerBody, upperBody);
-		_slashIdleBlend = CreateSlashBlend(idle, slash, lowerBody, upperBody);
+		// Drawing starts sheathed, so it layers over the plain run and idle clips; sheathing runs
+		// the other way, and the slash needs the greatsword in hand, so both layer over the
+		// greatsword locomotion clips.
+		_drawBlend = CreateActionBlend(draw, run, idle, lowerBody, upperBody);
+		_sheathBlend = CreateActionBlend(draw, runGreatSword, idleGreatSword, lowerBody, upperBody)
+			.WithReversedAction();
+		_slashBlend = CreateActionBlend(slash, runGreatSword, idleGreatSword, lowerBody, upperBody);
 	}
 
 	/// <summary>
-	/// Creates one blended slash clip: <paramref name="baseClip"/> owns the lower body and
-	/// <paramref name="slashClip"/> owns the upper body.
+	/// Creates one layered action: <paramref name="actionClip"/> owns the upper body and each of
+	/// <paramref name="runBase"/> and <paramref name="idleBase"/> owns the lower body in its blend.
 	/// </summary>
-	private static BlendedAnimationClip CreateSlashBlend(
-		AnimationClip baseClip,
-		AnimationClip slashClip,
+	private static ActionBlend CreateActionBlend(
+		AnimationClip actionClip,
+		AnimationClip runBase,
+		AnimationClip idleBase,
 		HashSet<int> lowerBody,
 		HashSet<int> upperBody)
+	{
+		var duration = TimeSpan.FromSeconds(actionClip.Duration);
+		BlendedAnimationClip overRun = CreateBlend(actionClip, runBase, lowerBody, upperBody, out AnimationBlendLayer runAction);
+		BlendedAnimationClip overIdle = CreateBlend(actionClip, idleBase, lowerBody, upperBody, out AnimationBlendLayer idleAction);
+
+		return new ActionBlend(overRun, overIdle, runAction, idleAction, duration);
+	}
+
+	/// <summary>
+	/// Creates one blend: the looping base owns the lower body and the action owns the upper body.
+	/// </summary>
+	private static BlendedAnimationClip CreateBlend(
+		AnimationClip actionClip,
+		AnimationClip baseClip,
+		HashSet<int> lowerBody,
+		HashSet<int> upperBody,
+		out AnimationBlendLayer actionLayer)
 	{
 		var blended = new BlendedAnimationClip();
 		blended.Layers.Add(new AnimationBlendLayer(baseClip)
@@ -227,10 +311,12 @@ internal sealed class CharacterGame : Game
 			BoneFilter = lowerBody,
 			Flags = AnimationFlags.Loop
 		});
-		blended.Layers.Add(new AnimationBlendLayer(slashClip)
+
+		actionLayer = new AnimationBlendLayer(actionClip)
 		{
 			BoneFilter = upperBody
-		});
+		};
+		blended.Layers.Add(actionLayer);
 
 		return blended;
 	}
@@ -311,25 +397,14 @@ internal sealed class CharacterGame : Game
 		Vector2 moveInput = GetMoveInput(keyboard);
 		bool moving = moveInput != Vector2.Zero;
 
-		HandleWeaponInput(keyboard.IsKeyDown(Keys.R), _isJumping);
+		HandleWeaponInput(keyboard.IsKeyDown(Keys.R), _isJumping, moving);
 
 		bool slashPressed = mouse.LeftButton == ButtonState.Pressed && !_slashWasDown;
 		_slashWasDown = mouse.LeftButton == ButtonState.Pressed;
 
 		if (slashPressed && !IsMouseOverGui())
 		{
-			StartSlash(_isJumping, moving);
-		}
-
-		// The draw and sheath clips animate the whole body, so the character stands still while
-		// they play rather than sliding on planted feet. The slash is layered over locomotion, so
-		// it does not stop movement.
-		bool actionPlaying = _weaponState is WeaponState.Drawing or WeaponState.Sheathing;
-
-		if (actionPlaying)
-		{
-			moving = false;
-			moveInput = Vector2.Zero;
+			StartAction(WeaponAction.Slashing, _isJumping, moving);
 		}
 
 		UpdateWeaponState();
@@ -342,13 +417,13 @@ internal sealed class CharacterGame : Game
 
 		_scene.Move(moveInput, deltaSeconds);
 
-		// Locomotion drives the pose in the settled states. While slashing, the layered blend
-		// owns the pose and swaps its base as the character starts or stops moving.
-		if (!_isJumping && !actionPlaying)
+		// A layered action owns the upper body while locomotion keeps the legs moving, so the
+		// character keeps travelling; a jump clip owns the whole body and replaces the pose.
+		if (!_isJumping)
 		{
-			if (_weaponState == WeaponState.Slashing)
+			if (_action != WeaponAction.None)
 			{
-				PlaySlash(moving);
+				PlayAction(moving);
 			}
 			else
 			{
@@ -393,6 +468,10 @@ internal sealed class CharacterGame : Game
 
 		if (spaceDown && !_spaceWasDown && !_isJumping && weaponSettled)
 		{
+			// A jump replaces the whole body, so an upper-body action cannot continue over it.
+			// Ending it settles the weapon state so the sword stays where it actually is.
+			CancelAction();
+
 			_isJumping = true;
 			_verticalSpeed = JumpSpeed;
 			_landingTime = TimeSpan.Zero;
@@ -490,24 +569,26 @@ internal sealed class CharacterGame : Game
 
 	/// <summary>
 	/// Starts a draw or sheath from the R key. Pressing R only toggles once between the two
-	/// settled states, matching the tutorial sample; presses during a transition or a jump are
-	/// ignored, as are presses that merely hold R down.
+	/// settled states, matching the tutorial sample; presses during an action or a jump are
+	/// ignored, as are presses that merely hold R down. Drawing and sheathing are layered over
+	/// locomotion, so they also play while the character is moving.
 	/// </summary>
 	/// <param name="drawDown">Whether R is held this frame.</param>
 	/// <param name="isJumping">Whether the character is airborne or landing.</param>
-	private void HandleWeaponInput(bool drawDown, bool isJumping)
+	/// <param name="moving">Whether the character is moving.</param>
+	private void HandleWeaponInput(bool drawDown, bool isJumping, bool moving)
 	{
 		if (drawDown && !_drawWasDown && !isJumping)
 		{
 			if (_weaponState == WeaponState.Sheathed)
 			{
 				_weaponState = WeaponState.Drawing;
-				PlayClip(DrawGreatSwordClip, AnimationFlags.None);
+				StartAction(WeaponAction.Drawing, isJumping, moving);
 			}
 			else if (_weaponState == WeaponState.Drawn)
 			{
 				_weaponState = WeaponState.Sheathing;
-				PlayClip(DrawGreatSwordClip, AnimationFlags.PlayBackwards);
+				StartAction(WeaponAction.Sheathing, isJumping, moving);
 			}
 		}
 
@@ -515,60 +596,121 @@ internal sealed class CharacterGame : Game
 	}
 
 	/// <summary>
-	/// Starts a slash from a left click. The swing needs the greatsword in hand, so a click while
-	/// the sword is sheathed is ignored, as is a click during a draw or sheath. The slash is
-	/// layered over locomotion, so it also plays while the character is running; the first base
-	/// matches whether the character is moving.
+	/// Starts a layered upper-body action. Actions need the sword in the right state (in hand to
+	/// slash, on the back to draw, in hand to sheathe), and only one action runs at a time. The
+	/// blend starts over the base that matches whether the character is moving.
 	/// </summary>
+	/// <param name="action">The action to start.</param>
 	/// <param name="isJumping">Whether the character is airborne or landing.</param>
 	/// <param name="moving">Whether the character is moving.</param>
-	private void StartSlash(bool isJumping, bool moving)
+	private void StartAction(WeaponAction action, bool isJumping, bool moving)
 	{
-		if (_weaponState != WeaponState.Drawn || isJumping || _animation is null)
+		if (isJumping
+			|| _action != WeaponAction.None
+			|| _animation is null
+			|| !CanStart(action))
 		{
 			return;
 		}
 
-		BlendedAnimationClip? blend = moving ? _slashRunBlend : _slashIdleBlend;
+		ActionBlend? blend = GetBlend(action);
 
 		if (blend is null)
 		{
 			return;
 		}
 
-		_weaponState = WeaponState.Slashing;
-		_slashElapsed = TimeSpan.Zero;
+		_action = action;
+		_actionElapsed = TimeSpan.Zero;
+		_actionDuration = blend.Duration;
 
-		// PlayClip tracks the current clip by name; a blend has no name from that table, so clear
-		// it or the return to locomotion after the slash would be treated as a no-op.
+		// PlayClip tracks the current clip by name, and a blend is not in that table, so clear it
+		// or the return to locomotion after the action would be treated as a no-op.
 		_currentClip = string.Empty;
-		_animation.Crossfade(blend, SlashTransition, AnimationFlags.None);
+		_animation.Crossfade(blend.For(moving), SlashTransition, AnimationFlags.None);
 	}
 
 	/// <summary>
-	/// Keeps the slash blend playing and switches its base between the run cycle and the
-	/// greatsword idle as the character starts or stops moving. Only the locomotion layer changes,
-	/// and re-seeking to the slash's elapsed time keeps the swing where it was.
+	/// Gets whether the weapon state matches the action: drawing only starts from the sheathed
+	/// state, sheathing only from drawn, and slashing only with the sword already in hand. The
+	/// caller sets <see cref="WeaponState"/> to the in-progress state before calling this.
+	/// </summary>
+	private bool CanStart(WeaponAction action)
+	{
+		return action switch
+		{
+			WeaponAction.Drawing => _weaponState == WeaponState.Drawing,
+			WeaponAction.Sheathing => _weaponState == WeaponState.Sheathing,
+			WeaponAction.Slashing => _weaponState == WeaponState.Drawn,
+			_ => false
+		};
+	}
+
+	/// <summary>
+	/// Keeps the action blend playing and switches its base between the run cycle and the idle as
+	/// the character starts or stops moving. Only the locomotion layer changes; re-seeking to the
+	/// action's elapsed time keeps the action itself where it was.
 	/// </summary>
 	/// <param name="moving">Whether the character is moving.</param>
-	private void PlaySlash(bool moving)
+	private void PlayAction(bool moving)
 	{
-		BlendedAnimationClip? blend = moving ? _slashRunBlend : _slashIdleBlend;
+		ActionBlend? blend = GetBlend(_action);
 
-		if (blend is null || _animation is null || ReferenceEquals(_animation.CurrentClip, blend))
+		if (blend is null || _animation is null)
 		{
 			return;
 		}
 
-		_animation.Crossfade(blend, SlashTransition, AnimationFlags.None);
-		_animation.Seek(_slashElapsed);
+		BlendedAnimationClip target = blend.For(moving);
+
+		if (ReferenceEquals(_animation.CurrentClip, target))
+		{
+			return;
+		}
+
+		_animation.Crossfade(target, SlashTransition, AnimationFlags.None);
+		_animation.Seek(_actionElapsed);
 	}
 
 	/// <summary>
-	/// Advances the draw, sheath and slash transitions. The sword moves to the hand a third of
-	/// the way through the draw clip and stays there until the reversed sheath clip finishes,
-	/// matching the tutorial's <c>StepX</c> sample. The slash ends when the slash clip's own
-	/// duration elapses, which is before a longer looping base would end.
+	/// Gets the blend for a specific action, or <see langword="null"/> when that action has no
+	/// clips in the model.
+	/// </summary>
+	private ActionBlend? GetBlend(WeaponAction action)
+	{
+		return action switch
+		{
+			WeaponAction.Drawing => _drawBlend,
+			WeaponAction.Sheathing => _sheathBlend,
+			WeaponAction.Slashing => _slashBlend,
+			_ => null
+		};
+	}
+
+	/// <summary>
+	/// Stops the running layered action, settling the weapon state from where the sword actually
+	/// is so an interrupted draw or sheath does not leave the state machine stuck mid-transition.
+	/// </summary>
+	private void CancelAction()
+	{
+		if (_action == WeaponAction.None)
+		{
+			return;
+		}
+
+		_action = WeaponAction.None;
+
+		if (_scene is not null)
+		{
+			_weaponState = _scene.SwordInHand ? WeaponState.Drawn : WeaponState.Sheathed;
+		}
+	}
+
+	/// <summary>
+	/// Advances draw, sheath and slash. The sword moves to the hand a third of the way through the
+	/// draw; the sheath plays that clip backwards, so the sword stays in hand until two thirds of
+	/// the way through it. Each action ends on its own clip's duration, which can be shorter than a
+	/// looping base.
 	/// </summary>
 	private void UpdateWeaponState()
 	{
@@ -577,50 +719,54 @@ internal sealed class CharacterGame : Game
 			return;
 		}
 
-		if (_weaponState == WeaponState.Drawing)
+		if (_action == WeaponAction.None)
 		{
-			TimeSpan drawPoint = TimeSpan.FromTicks(_animation.Duration.Ticks / 3);
+			return;
+		}
 
-			if (!_scene.SwordInHand && _animation.Time >= drawPoint)
+		_actionElapsed += _lastDeltaTime;
+
+		// Draw and sheath run the same clip in opposite directions. In the forward draw the sword
+		// reaches the hand a third of the way in; playing it backwards, that moment is two thirds
+		// of the way through, so the sheath must keep the sword in hand that long.
+		if (_action is WeaponAction.Drawing or WeaponAction.Sheathing)
+		{
+			bool drawing = _action == WeaponAction.Drawing;
+			TimeSpan switchPoint = TimeSpan.FromTicks((_actionDuration.Ticks / 3) * (drawing ? 1 : 2));
+			bool pastSwitchPoint = _actionElapsed >= switchPoint;
+
+			if (drawing && !_scene.SwordInHand && pastSwitchPoint)
 			{
 				_scene.SwordInHand = true;
 			}
-
-			if (HasFinished())
+			else if (!drawing && _scene.SwordInHand && pastSwitchPoint)
 			{
-				_weaponState = WeaponState.Drawn;
+				_scene.SwordInHand = false;
 			}
 		}
-		else if (_weaponState == WeaponState.Sheathing && HasFinished())
+
+		if (_actionElapsed < _actionDuration)
+		{
+			return;
+		}
+
+		WeaponAction finished = _action;
+		_action = WeaponAction.None;
+
+		if (finished == WeaponAction.Drawing)
+		{
+			_scene.SwordInHand = true;
+			_weaponState = WeaponState.Drawn;
+		}
+		else if (finished == WeaponAction.Sheathing)
 		{
 			_scene.SwordInHand = false;
 			_weaponState = WeaponState.Sheathed;
 		}
-		else if (_weaponState == WeaponState.Slashing)
+		else if (finished == WeaponAction.Slashing)
 		{
-			_slashElapsed += _lastDeltaTime;
-
-			if (_slashElapsed >= _slashDuration)
-			{
-				_weaponState = WeaponState.Drawn;
-			}
+			_weaponState = WeaponState.Drawn;
 		}
-	}
-
-	/// <summary>
-	/// Gets a value indicating whether the current clip has played to its end and stopped. A
-	/// reverse clip finishes at the start of its range, not the end.
-	/// </summary>
-	private bool HasFinished()
-	{
-		if (_animation is null || !_animation.IsPlaying)
-		{
-			return true;
-		}
-
-		return (_animation.Flags & AnimationFlags.PlayBackwards) != 0
-			? _animation.Time <= TimeSpan.Zero
-			: _animation.Time >= _animation.Duration;
 	}
 
 	protected override void Draw(GameTime gameTime)

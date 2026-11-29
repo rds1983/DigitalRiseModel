@@ -32,11 +32,11 @@ model's `JumpStart` and `JumpEnd` clips. Pressing R draws or sheathes a separate
 model: it rides the spine on the back, and switches to the right hand through the
 `DrawGreatSword` clip (played backwards to sheathe), then uses the `IdleGreatSword` and
 `RunGreatSword` clips while held. A left click slashes with the drawn sword using the
-`SlashGreatSword` clip. The slash is layered over locomotion with `BlendedAnimationClip`: the
-slash owns the upper body and the run or greatsword idle loops underneath it, so the character can
-slash while running, start running mid-swing or settle back to idle without interrupting it. The
-camera follows the character's back, the mouse turns the character and pitches the camera like a
-third-person game, and Escape toggles mouse lock.
+`SlashGreatSword` clip. Drawing, sheathing and slashing are all layered over locomotion with
+`BlendedAnimationClip`: the action owns the upper body and the run or idle loops underneath it, so
+the character can act while running, start or stop moving mid-action and settle back to idle
+without interrupting the action. The camera follows the character's back, the mouse turns the
+character and pitches the camera like a third-person game, and Escape toggles mouse lock.
 
 ![Character sample with the field grid, character and UI panels](images/samples-character.png)
 
@@ -48,6 +48,7 @@ dotnet run --project Samples/Character
 - `Space`: jump.
 - `R`: draw or sheathe the sword.
 - `Left click`: slash with the drawn sword.
+- `R` and `Left click` also work while running.
 - Mouse: turn the character, look up and down.
 - `Escape`: toggle mouse lock. While locked the cursor is hidden; when unlocked you can use the
   window normally.
