@@ -9,12 +9,12 @@ namespace DigitalRiseModel.Animation;
 public sealed class AnimationController
 {
 	private readonly DrModelInstance _instance;
-	private AnimationClip? _currentClip;
+	private IAnimationClip? _currentClip;
 	private TimeSpan _time;
 	private bool _isPlaying;
 	private float _speed = 1f;
 
-	private AnimationClip? _fadeFromClip;
+	private IAnimationClip? _fadeFromClip;
 	private AnimationFlags _fadeFromFlags;
 	private TimeSpan _fadeFromTime;
 	private TimeSpan _fadeDuration;
@@ -43,7 +43,7 @@ public sealed class AnimationController
 	/// <summary>
 	/// Gets the clip that is currently playing, or <see langword="null"/> when no clip is active.
 	/// </summary>
-	public AnimationClip? CurrentClip => _currentClip;
+	public IAnimationClip? CurrentClip => _currentClip;
 
 	/// <summary>
 	/// Gets the current time within <see cref="CurrentClip"/>.
@@ -133,7 +133,7 @@ public sealed class AnimationController
 	/// Playback flags applied before the clip starts. Defaults to <see cref="AnimationFlags.None"/>.
 	/// </param>
 	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
-	public void Play(AnimationClip clip, AnimationFlags flags = AnimationFlags.None)
+	public void Play(IAnimationClip clip, AnimationFlags flags = AnimationFlags.None)
 	{
 		ArgumentNullException.ThrowIfNull(clip);
 
@@ -183,7 +183,7 @@ public sealed class AnimationController
 	/// Crossfades to a clip. The current pose is blended into the new clip's pose over
 	/// <paramref name="crossfadeDuration"/>.
 	/// </summary>
-	/// <param name="clip">The clip to fade to.</param>
+	/// <param name="clip">The clip to crossfade to.</param>
 	/// <param name="crossfadeDuration">
 	/// The blend duration. Zero or negative starts the clip immediately without blending.
 	/// </param>
@@ -202,7 +202,7 @@ public sealed class AnimationController
 	/// </remarks>
 	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
 	public void Crossfade(
-		AnimationClip clip,
+		IAnimationClip clip,
 		TimeSpan crossfadeDuration,
 		AnimationFlags flags = AnimationFlags.None)
 	{
@@ -571,7 +571,7 @@ public sealed class AnimationController
 		return time > duration ? duration : time;
 	}
 
-	private static bool AnimatesBone(AnimationClip? clip, int boneIndex)
+	private static bool AnimatesBone(IAnimationClip? clip, int boneIndex)
 	{
 		if (clip is null)
 		{

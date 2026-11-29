@@ -120,6 +120,24 @@ foreach (AnimationChannel channel in clip.Channels)
 
 This is the same work the controller does. It is useful when you need blending, layering or a different time source.
 
+### How do I describe a multi-layer blend?
+
+`BlendedAnimationClip` holds an observable `Layers` collection of `AnimationBlendLayer` values.
+Each layer pairs a clip with a `Weight`, a `TimeOffset`, optional `BoneFilter` bone indices
+(`null` means every bone the clip animates) and `Flags`. The layers are baked together into one
+clip, so you can hand the result straight to a controller.
+
+```csharp
+var blended = new BlendedAnimationClip();
+blended.Layers.Add(new AnimationBlendLayer(runClip) { Flags = AnimationFlags.Loop });
+blended.Layers.Add(new AnimationBlendLayer(aimClip)
+{
+    Weight = 0.5f,
+    BoneFilter = [upperBodyBone],
+    Flags = AnimationFlags.Loop
+});
+```
+
 ## Animation data
 
 `DrModel.Animations` is a `Dictionary<string, AnimationClip>` keyed by clip name. Loaded glTF animations populate it; you can also build clips by hand.
@@ -132,6 +150,24 @@ This is the same work the controller does. It is useful when you need blending, 
 | `Duration` | Clip length in seconds. For glTF this is the largest keyframe time. |
 | `Channels` | One `AnimationChannel` per animated bone. |
 | `Tag` | Free-form identifier for your own use. |
+
+`AnimationClip` and `BlendedAnimationClip` both implement `IAnimationClip`, the interface
+`AnimationController` plays. It exposes only `Name`, `Duration`, `Channels` and `Tag`, so you can
+plug in a clip type of your own:
+
+```csharp
+public interface IAnimationClip
+{
+    string Name { get; }
+    float Duration { get; }
+    IReadOnlyList<AnimationChannel> Channels { get; }
+    object? Tag { get; }
+}
+```
+
+`AnimationClip.Channels` remains a settable `AnimationChannel[]`; it satisfies the interface
+through an explicit implementation. `Play(IAnimationClip)` and `Crossfade(IAnimationClip, ...)`
+accept any implementation, and `CurrentClip` is typed `IAnimationClip?`.
 
 ### AnimationChannel
 
@@ -146,6 +182,40 @@ A channel animates one bone with a sequence of complete scale-rotation-translati
 | `ScaleInterpolation` | Same modes. Defaults to `Linear`. |
 
 Interpolation is stored per component, so a channel can step its translation while interpolating rotation.
+
+### BlendedAnimationClip and AnimationBlendLayer
+
+`BlendedAnimationClip.Layers` is an `ObservableCollection<AnimationBlendLayer>` in the order the
+layers are meant to combine. Adding or removing a layer marks the derived values stale, and
+`Duration` and `Channels` rebuild on the next access. Each `AnimationBlendLayer` is constructed
+with its `Clip` and holds:
+
+| Member | Meaning |
+| --- | --- |
+| `Clip` | The `AnimationClip` the layer samples. Set in the constructor. |
+| `Weight` | Contribution to the blend. Non-negative; defaults to 1. |
+| `TimeOffset` | Time added to the sampling time. Defaults to zero. |
+| `BoneFilter` | Bone indices the layer affects, or `null` for every bone the clip animates. |
+| `Flags` | `AnimationFlags` that map the layer's time onto its clip. Defaults to `None`. |
+
+`BlendedAnimationClip` implements `IAnimationClip` so it can be handed to the controller, which
+plays the baked result. Every layer property feeds the bake:
+
+- `Duration` is the latest time any layer's clip reaches: the largest `TimeOffset + Clip.Duration`.
+- `Channels` has one entry per animated bone. A layer contributes to a bone when its `BoneFilter`
+  is `null` or contains the bone, and its `Weight` is above zero. The channel's key times are the
+  union of the contributing layers' `TimeOffset`-shifted keyframes, and each pose is the
+  `Weight`-weighted blend of those layers (translation and scale average linearly, rotation uses
+  slerp).
+- `TimeOffset` places a layer on the blended timeline; before its offset the layer holds its
+  first pose, which also means an offset layer has zero influence until its start.
+- `Flags` map the blended time onto the layer's clip: `PlayBackwards` reverses the layer, and
+  `Loop` wraps it instead of clamping at the clip ends.
+
+Playing a blend through the controller therefore applies the combined pose, not each layer
+independently. The bake runs on demand after `Layers` changes; editing a layer's properties in
+place (its clip, weight, offset, filter or flags) does not invalidate it, so remove and re-add the
+layer after such a change.
 
 ### AnimationChannelKeyframe
 
@@ -198,7 +268,7 @@ model.Animations["Bob"] = clip;
 | Member | Meaning |
 | --- | --- |
 | `Instance` | The animated `DrModelInstance`. |
-| `CurrentClip` | The active clip, or `null`. |
+| `CurrentClip` | The active `IAnimationClip`, or `null`. |
 | `Time` / `Duration` | Current time and clip length. |
 | `IsPlaying` | `true` while the clip is advancing. |
 | `Flags` | `AnimationFlags` for the current clip. Defaults to `AnimationFlags.None`. |
@@ -208,7 +278,8 @@ model.Animations["Bob"] = clip;
 | --- | --- |
 | `Play(string name, AnimationFlags flags = None)` | Looks up the clip in `DrModel.Animations`. Returns `false` if it is missing. |
 | `Crossfade(string name, TimeSpan duration, AnimationFlags flags = None)` | Blends the current pose into a clip. Returns `false` if it is missing. |
-| `Play(AnimationClip clip, AnimationFlags flags = None)` | Resets every bone to the bind pose, then applies the clip's first frame. |
+| `Play(IAnimationClip clip, AnimationFlags flags = None)` | Resets every bone to the bind pose, then applies the clip's first frame. |
+| `Crossfade(IAnimationClip clip, TimeSpan duration, AnimationFlags flags = None)` | Blends the current pose into a clip. |
 | `Update(TimeSpan deltaTime)` | Advances time, wraps or stops at the ends, and applies the pose. Negative values throw. |
 | `Pause()` | Stops advancing but keeps the current clip and pose. |
 | `Resume()` | Continues from the current time, restarting if the clip had finished. |
@@ -228,6 +299,6 @@ See [Loading glTF](gltf-loading.md) for the loader-side details.
 
 ## Limitations
 
-- One clip plays at a time; there is no blending or cross-fading.
+- One clip plays at a time in `AnimationController`, whatever `IAnimationClip` it was given.
 - Playback writes local transforms only. Skinning still happens through `DrModelInstance.GetSkinTransforms` in your renderer.
 - `CubicSpline` is linear between baked keyframes at runtime.

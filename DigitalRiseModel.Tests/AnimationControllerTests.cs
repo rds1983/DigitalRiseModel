@@ -680,6 +680,29 @@ public sealed class AnimationControllerTests
 		Assert.Null(controller.CurrentClip);
 	}
 
+	[Fact]
+	public void Play_BlendedClip_AppliesConcatenatedChannels()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+
+		var blended = new BlendedAnimationClip();
+		blended.Layers.Add(new AnimationBlendLayer(instance.Model.Animations["ChildOnly"]));
+		blended.Layers.Add(new AnimationBlendLayer(instance.Model.Animations["Move"]));
+
+		controller.Play(blended);
+
+		Assert.Same(blended, controller.CurrentClip);
+		Assert.Equal("ChildOnly", controller.CurrentClip!.Name);
+		Assert.Equal(1f, controller.CurrentClip!.Duration);
+
+		// Both clips animate different bones, so playing the blend applies both poses.
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
+		Assert.Equal(Matrix.Identity, instance.GetLocalTransform(0));
+		Assert.Equal(new Vector3(1, 0, 0), instance.GetLocalTransform(1).Translation);
+	}
+
 	private static DrModelInstance CreateInstance(
 		AnimationInterpolation interpolation = AnimationInterpolation.Linear)
 	{

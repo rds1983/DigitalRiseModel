@@ -3,7 +3,7 @@ namespace DigitalRiseModel.Animation;
 /// <summary>
 /// Represents a full animation clip: its name, duration and animated channels.
 /// </summary>
-public sealed class AnimationClip
+public sealed class AnimationClip : IAnimationClip
 {
 	/// <summary>
 	/// Gets or sets the clip name.
@@ -19,6 +19,9 @@ public sealed class AnimationClip
 	/// Gets or sets the animation channels.
 	/// </summary>
 	public AnimationChannel[] Channels { get; set; } = [];
+
+	/// <inheritdoc />
+	IReadOnlyList<AnimationChannel> IAnimationClip.Channels => Channels;
 
 	/// <summary>
 	/// Gets or sets an object that identifies this clip.
