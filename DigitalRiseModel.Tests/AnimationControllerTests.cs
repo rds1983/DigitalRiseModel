@@ -17,7 +17,7 @@ public sealed class AnimationControllerTests
 		var controller = new AnimationController(CreateInstance());
 
 		Assert.False(controller.Play("Missing"));
-		Assert.Null(controller.CurrentClip);
+		Assert.Null(controller.CurrentTree);
 		Assert.False(controller.IsPlaying);
 	}
 
@@ -30,7 +30,7 @@ public sealed class AnimationControllerTests
 		controller.Update(TimeSpan.FromMilliseconds(500));
 
 		Assert.False(controller.Play("Missing"));
-		Assert.Equal("Move", controller.CurrentClip!.Name);
+		Assert.Equal("Move", controller.CurrentTree!.Name);
 		Assert.Equal(TimeSpan.FromMilliseconds(500), controller.Time);
 	}
 
@@ -51,7 +51,7 @@ public sealed class AnimationControllerTests
 
 		Assert.True(controller.Play("Move"));
 
-		Assert.Equal("Move", controller.CurrentClip!.Name);
+		Assert.Equal("Move", controller.CurrentTree!.Name);
 		Assert.True(controller.IsPlaying);
 		Assert.Equal(TimeSpan.Zero, controller.Time);
 		Assert.Equal(Matrix.Identity, instance.GetLocalTransform(0));
@@ -126,7 +126,7 @@ public sealed class AnimationControllerTests
 		controller.Stop();
 
 		Assert.False(controller.IsPlaying);
-		Assert.Null(controller.CurrentClip);
+		Assert.Null(controller.CurrentTree);
 		Assert.Equal(TimeSpan.Zero, controller.Time);
 		Assert.Equal(Matrix.CreateTranslation(3, 0, 0), instance.GetLocalTransform(1));
 	}
@@ -351,7 +351,7 @@ public sealed class AnimationControllerTests
 		controller.Play("Move");
 
 		Assert.False(controller.Crossfade("Missing", TimeSpan.FromMilliseconds(200)));
-		Assert.Equal("Move", controller.CurrentClip!.Name);
+		Assert.Equal("Move", controller.CurrentTree!.Name);
 		Assert.False(controller.IsCrossfading);
 	}
 
@@ -372,7 +372,7 @@ public sealed class AnimationControllerTests
 
 		controller.Crossfade("Move", TimeSpan.FromMilliseconds(200));
 
-		Assert.Equal("Move", controller.CurrentClip!.Name);
+		Assert.Equal("Move", controller.CurrentTree!.Name);
 		Assert.False(controller.IsCrossfading);
 		Assert.Equal(Matrix.Identity, instance.GetLocalTransform(1));
 	}
@@ -386,7 +386,7 @@ public sealed class AnimationControllerTests
 
 		controller.Crossfade("Other", TimeSpan.Zero);
 
-		Assert.Equal("Other", controller.CurrentClip!.Name);
+		Assert.Equal("Other", controller.CurrentTree!.Name);
 		Assert.False(controller.IsCrossfading);
 		Assert.Equal(TimeSpan.Zero, controller.Time);
 	}
@@ -630,7 +630,7 @@ public sealed class AnimationControllerTests
 		controller.Update(TimeSpan.FromMilliseconds(400));
 
 		Assert.False(controller.IsCrossfading);
-		Assert.Equal("Other", controller.CurrentClip!.Name);
+		Assert.Equal("Other", controller.CurrentTree!.Name);
 
 		// Once complete the incoming clip owns the pose outright.
 		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
@@ -677,29 +677,49 @@ public sealed class AnimationControllerTests
 		controller.Stop();
 
 		Assert.False(controller.IsCrossfading);
-		Assert.Null(controller.CurrentClip);
+		Assert.Null(controller.CurrentTree);
 	}
 
 	[Fact]
-	public void Play_BlendedClip_AppliesConcatenatedChannels()
+	public void Play_BlendNode_AppliesEveryLayer()
 	{
 		DrModelInstance instance = CreateInstance();
 		var controller = new AnimationController(instance);
 
-		var blended = new BlendedAnimationClip();
-		blended.Layers.Add(new AnimationBlendLayer(instance.Model.Animations["ChildOnly"]));
-		blended.Layers.Add(new AnimationBlendLayer(instance.Model.Animations["Move"]));
+		var blended = new AnimationBlendNode();
+		blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["ChildOnly"])));
+		blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["Move"])));
 
 		controller.Play(blended);
 
-		Assert.Same(blended, controller.CurrentClip);
-		Assert.Equal("ChildOnly", controller.CurrentClip!.Name);
-		Assert.Equal(1f, controller.CurrentClip!.Duration);
+		Assert.Same(blended, controller.CurrentTree);
+		Assert.Equal("ChildOnly", controller.CurrentTree!.Name);
+		Assert.Equal(1f, controller.CurrentTree!.Duration);
 
 		// Both clips animate different bones, so playing the blend applies both poses.
 		controller.Update(TimeSpan.FromMilliseconds(500));
 
 		Assert.Equal(Matrix.Identity, instance.GetLocalTransform(0));
+		Assert.Equal(new Vector3(1, 0, 0), instance.GetLocalTransform(1).Translation);
+	}
+
+	[Fact]
+	public void Play_BlendNode_WritesBoneFilteredLayerWithHigherPriorityOnlyForItsBones()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+
+		// "Move" owns bone 1, "Other" also owns bone 1; filtering "Other" to bone 0 keeps bone 1
+		// from Move.
+		var blended = new AnimationBlendNode();
+		blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["Move"])));
+		var other = new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["Other"]));
+		other.AddToBoneFilter(0);
+		blended.Layers.Add(other);
+
+		controller.Play(blended);
+		controller.Update(TimeSpan.FromMilliseconds(500));
+
 		Assert.Equal(new Vector3(1, 0, 0), instance.GetLocalTransform(1).Translation);
 	}
 
@@ -769,3 +789,4 @@ public sealed class AnimationControllerTests
 		return new DrModelInstance(model);
 	}
 }
+

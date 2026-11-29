@@ -54,15 +54,15 @@ internal sealed class CharacterGame : Game
 		Slashing
 	}
 
-	/// <summary>One layered action clip: the same action over each locomotion base.</summary>
+	/// <summary>One layered action: the same action over each locomotion base.</summary>
 	private sealed class ActionBlend
 	{
 		private readonly AnimationBlendLayer _runAction;
 		private readonly AnimationBlendLayer _idleAction;
 
 		public ActionBlend(
-			BlendedAnimationClip overRun,
-			BlendedAnimationClip overIdle,
+			AnimationBlendNode overRun,
+			AnimationBlendNode overIdle,
 			AnimationBlendLayer runAction,
 			AnimationBlendLayer idleAction,
 			TimeSpan duration)
@@ -75,16 +75,16 @@ internal sealed class CharacterGame : Game
 		}
 
 		/// <summary>Gets the action over the run cycle.</summary>
-		public BlendedAnimationClip OverRun { get; }
+		public AnimationBlendNode OverRun { get; }
 
 		/// <summary>Gets the action over the greatsword idle.</summary>
-		public BlendedAnimationClip OverIdle { get; }
+		public AnimationBlendNode OverIdle { get; }
 
 		/// <summary>Gets the action's own length, which can be shorter than a looping base.</summary>
 		public TimeSpan Duration { get; }
 
 		/// <summary>Gets the blend that matches whether the character is moving.</summary>
-		public BlendedAnimationClip For(bool moving)
+		public AnimationBlendNode For(bool moving)
 		{
 			return moving ? OverRun : OverIdle;
 		}
@@ -304,8 +304,8 @@ internal sealed class CharacterGame : Game
 		HashSet<int> upperBody)
 	{
 		var duration = TimeSpan.FromSeconds(actionClip.Duration);
-		BlendedAnimationClip overRun = CreateBlend(actionClip, runBase, lowerBody, upperBody, out AnimationBlendLayer runAction);
-		BlendedAnimationClip overIdle = CreateBlend(actionClip, idleBase, lowerBody, upperBody, out AnimationBlendLayer idleAction);
+		AnimationBlendNode overRun = CreateBlend(actionClip, runBase, lowerBody, upperBody, out AnimationBlendLayer runAction);
+		AnimationBlendNode overIdle = CreateBlend(actionClip, idleBase, lowerBody, upperBody, out AnimationBlendLayer idleAction);
 
 		return new ActionBlend(overRun, overIdle, runAction, idleAction, duration);
 	}
@@ -313,14 +313,14 @@ internal sealed class CharacterGame : Game
 	/// <summary>
 	/// Creates one blend: the looping base owns the lower body and the action owns the upper body.
 	/// </summary>
-	private static BlendedAnimationClip CreateBlend(
+	private static AnimationBlendNode CreateBlend(
 		AnimationClip actionClip,
 		AnimationClip baseClip,
 		HashSet<int> lowerBody,
 		HashSet<int> upperBody,
 		out AnimationBlendLayer actionLayer)
 	{
-		var baseLayer = new AnimationBlendLayer(baseClip)
+		var baseLayer = new AnimationBlendLayer(new AnimationClipNode(baseClip))
 		{
 			Flags = AnimationFlags.Loop
 		};
@@ -330,14 +330,14 @@ internal sealed class CharacterGame : Game
 			baseLayer.AddToBoneFilter(boneIndex);
 		}
 
-		actionLayer = new AnimationBlendLayer(actionClip);
+		actionLayer = new AnimationBlendLayer(new AnimationClipNode(actionClip));
 
 		foreach (int boneIndex in upperBody)
 		{
 			actionLayer.AddToBoneFilter(boneIndex);
 		}
 
-		var blended = new BlendedAnimationClip();
+		var blended = new AnimationBlendNode();
 		blended.Layers.Add(baseLayer);
 		blended.Layers.Add(actionLayer);
 
@@ -686,9 +686,9 @@ internal sealed class CharacterGame : Game
 			return;
 		}
 
-		BlendedAnimationClip target = blend.For(moving);
+		AnimationBlendNode target = blend.For(moving);
 
-		if (ReferenceEquals(_animation.CurrentClip, target))
+		if (ReferenceEquals(_animation.CurrentTree, target))
 		{
 			return;
 		}

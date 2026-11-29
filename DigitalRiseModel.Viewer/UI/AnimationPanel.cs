@@ -62,8 +62,8 @@ namespace DigitalRiseModel.Viewer.UI
 
 			_timeSlider.Maximum = maximum > 0f ? maximum : 1f;
 			_timeSlider.Value = (float)_animation.Time.TotalSeconds;
-			_timeSlider.Enabled = _animation.CurrentClip is not null;
-			_stopButton.Enabled = _animation.CurrentClip is not null;
+			_timeSlider.Enabled = _animation.CurrentTree is not null;
+			_stopButton.Enabled = _animation.CurrentTree is not null;
 			_timeLabel.Text = $"{_animation.Time.TotalSeconds:F2} / {duration.TotalSeconds:F2}";
 			_playPauseLabel.Text = _animation.IsPlaying ? "Pause" : "Play";
 
@@ -98,7 +98,7 @@ namespace DigitalRiseModel.Viewer.UI
 
 		private void TogglePlayback()
 		{
-			if (_animation.CurrentClip is null)
+			if (_animation.CurrentTree is null)
 			{
 				PlaySelectedAnimation();
 				return;
@@ -190,3 +190,4 @@ namespace DigitalRiseModel.Viewer.UI
 		}
 	}
 }
+

@@ -3,13 +3,14 @@ using System.ComponentModel;
 namespace DigitalRiseModel.Animation;
 
 /// <summary>
-/// One layer of a <see cref="BlendedAnimationClip"/>: a clip together with the weight, time
-/// offset, optional bone filter and playback flags used when the layer is sampled.
+/// One layer of an <see cref="AnimationBlendNode"/>: a node together with the weight, time
+/// offset, optional bone filter and playback flags used when the layer is evaluated.
 /// </summary>
 /// <remarks>
-/// A layer is plain data. It does not advance or sample anything itself; a consumer combines
-/// the layers of a <see cref="BlendedAnimationClip"/> into a single pose. Changing a property
-/// notifies the owning <see cref="BlendedAnimationClip"/>, which re-bakes on the next access.
+/// A layer is plain data. It does not evaluate anything itself; the owning
+/// <see cref="AnimationBlendNode"/> walks its layers and combines their poses. Changing a property
+/// raises <see cref="PropertyChanged"/> so a consumer that caches derived state can react, but the
+/// blend node itself evaluates live and needs no invalidation.
 /// </remarks>
 public sealed class AnimationBlendLayer : INotifyPropertyChanged
 {
@@ -27,22 +28,22 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	/// <summary>
 	/// Initializes a new instance of the <see cref="AnimationBlendLayer"/> class.
 	/// </summary>
-	/// <param name="clip">The clip this layer samples.</param>
-	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
-	public AnimationBlendLayer(AnimationClip clip)
+	/// <param name="node">The node this layer evaluates.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
+	public AnimationBlendLayer(AnimationTreeNode node)
 	{
-		ArgumentNullException.ThrowIfNull(clip);
+		ArgumentNullException.ThrowIfNull(node);
 
-		Clip = clip;
+		Node = node;
 	}
 
 	/// <inheritdoc />
 	public event PropertyChangedEventHandler? PropertyChanged;
 
 	/// <summary>
-	/// Gets the clip this layer samples.
+	/// Gets the node this layer evaluates.
 	/// </summary>
-	public AnimationClip Clip { get; }
+	public AnimationTreeNode Node { get; }
 
 	/// <summary>
 	/// Gets or sets how much this layer contributes to the blended pose. Must be non-negative;
@@ -87,16 +88,16 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 
 	/// <summary>
 	/// Gets a value indicating whether this layer restricts itself to a subset of bones. When
-	/// <see langword="false"/>, the layer affects every bone its clip animates.
+	/// <see langword="false"/>, the layer affects every bone its node animates.
 	/// </summary>
 	public bool HasBoneFilter => _boneFilter is not null;
 
 	/// <summary>
 	/// Gets whether the layer affects the specified bone. Only meaningful when
 	/// <see cref="HasBoneFilter"/> is <see langword="true"/>; otherwise the layer affects every
-	/// bone the clip animates, so there is no filter to test against.
+	/// bone the node animates, so there is no filter to test against.
 	/// </summary>
-	/// <param name="boneIndex">The bone index to test, compared against <see cref="AnimationChannel.BoneIndex"/>.</param>
+	/// <param name="boneIndex">The bone index to test.</param>
 	/// <returns><see langword="true"/> if the bone is in the filter; otherwise, <see langword="false"/>.</returns>
 	/// <exception cref="InvalidOperationException">The layer has no bone filter.</exception>
 	public bool IsInBoneFilter(int boneIndex)
@@ -108,7 +109,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	}
 
 	/// <summary>
-	/// Removes the bone filter so the layer affects every bone its clip animates.
+	/// Removes the bone filter so the layer affects every bone its node animates.
 	/// </summary>
 	public void ClearBoneFilter()
 	{
@@ -125,7 +126,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	/// Restricts the layer to the specified bone. The first call creates the filter; later calls
 	/// add to it. Adding a bone that is already in the filter does nothing.
 	/// </summary>
-	/// <param name="boneIndex">The bone index to allow, compared against <see cref="AnimationChannel.BoneIndex"/>.</param>
+	/// <param name="boneIndex">The bone index to allow.</param>
 	public void AddToBoneFilter(int boneIndex)
 	{
 		_boneFilter ??= [];
@@ -137,7 +138,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	}
 
 	/// <summary>
-	/// Gets or sets the playback flags that define how the layer's time is mapped onto its clip.
+	/// Gets or sets the playback flags that define how the layer's time is mapped onto its node.
 	/// Defaults to <see cref="AnimationFlags.None"/>.
 	/// </summary>
 	public AnimationFlags Flags
@@ -153,6 +154,46 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 			_flags = value;
 			OnPropertyChanged(nameof(Flags));
 		}
+	}
+
+	/// <summary>
+	/// Maps a time on the blend timeline onto this layer's node, placing the layer at its
+	/// <see cref="TimeOffset"/> and applying its <see cref="Flags"/>: reverse playback flips the
+	/// time and looping wraps it, otherwise it is clamped to the node.
+	/// </summary>
+	/// <param name="time">The time on the blend timeline.</param>
+	/// <returns>The time to evaluate the layer's node at.</returns>
+	public TimeSpan MapTime(TimeSpan time)
+	{
+		double duration = Node.Duration;
+
+		if (duration <= 0.0)
+		{
+			return TimeSpan.Zero;
+		}
+
+		double seconds = time.TotalSeconds - TimeOffset.TotalSeconds;
+
+		if ((Flags & AnimationFlags.PlayBackwards) != 0)
+		{
+			seconds = duration - seconds;
+		}
+
+		if ((Flags & AnimationFlags.Loop) != 0)
+		{
+			seconds %= duration;
+
+			if (seconds < 0.0)
+			{
+				seconds += duration;
+			}
+		}
+		else
+		{
+			seconds = Math.Clamp(seconds, 0.0, duration);
+		}
+
+		return TimeSpan.FromSeconds(seconds);
 	}
 
 	private void OnPropertyChanged(string propertyName)

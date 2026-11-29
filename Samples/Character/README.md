@@ -23,7 +23,7 @@ the camera responds immediately.
 - Loading a skinned glTF model through `AssetManager.LoadDrModel`.
 - Attaching a separate static model (the sword) to a bone, switching its carrier between the spine and the right hand to draw or sheathe it.
 - Driving `Idle`, `Run`, `JumpStart`, `JumpEnd`, `IdleGreatSword`, `RunGreatSword`, `DrawGreatSword` and `SlashGreatSword` clips with `AnimationController`, crossfading between locomotion and playing the jump, weapon and slash clips.
-- Layering drawing, sheathing and slashing over locomotion with `BlendedAnimationClip`: each action owns the upper body and the run or idle clip loops underneath it, so the character can draw, sheathe or slash while running, start or stop moving mid-action, and settle back to idle without interrupting it.
+- Layering drawing, sheathing and slashing over locomotion with an animation tree (`AnimationBlendNode` + `AnimationBlendLayer`): each action owns the upper body and the run or idle clip loops underneath it, so the character can draw, sheathe or slash while running, start or stop moving mid-action, and settle back to idle without interrupting it.
 - Building the ground field with `MeshPrimitives.CreatePlaneLines`.
 - Applying the character's position and facing to the root bone *after* the controller samples the clip, so movement and animation compose.
 - Rendering with stock MonoGame effects only, through a `BeginFrame`/`Draw`/`EndFrame` renderer.

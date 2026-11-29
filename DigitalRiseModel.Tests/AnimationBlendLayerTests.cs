@@ -5,17 +5,17 @@ namespace DigitalRiseModel.Tests;
 public sealed class AnimationBlendLayerTests
 {
 	[Fact]
-	public void Constructor_AssignsClip()
+	public void Constructor_AssignsNode()
 	{
-		var clip = new AnimationClip { Name = "Run", Duration = 1f };
+		var node = new AnimationClipNode(CreateClip("Run"));
 
-		var layer = new AnimationBlendLayer(clip);
+		var layer = new AnimationBlendLayer(node);
 
-		Assert.Same(clip, layer.Clip);
+		Assert.Same(node, layer.Node);
 	}
 
 	[Fact]
-	public void Constructor_NullClip_ThrowsArgumentNullException()
+	public void Constructor_NullNode_ThrowsArgumentNullException()
 	{
 		Assert.Throws<ArgumentNullException>(() => new AnimationBlendLayer(null!));
 	}
@@ -23,7 +23,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void Constructor_DefaultsWeightTo1()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 
 		Assert.Equal(1f, layer.Weight);
 	}
@@ -31,7 +31,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void Constructor_DefaultsTimeOffsetToZero()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 
 		Assert.Equal(TimeSpan.Zero, layer.TimeOffset);
 	}
@@ -39,7 +39,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void Constructor_HasBoneFilterIsFalse()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 
 		Assert.False(layer.HasBoneFilter);
 	}
@@ -47,7 +47,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void Constructor_DefaultsFlagsToNone()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 
 		Assert.Equal(AnimationFlags.None, layer.Flags);
 	}
@@ -55,7 +55,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void Weight_Negative_ThrowsArgumentOutOfRangeException()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 
 		Assert.Throws<ArgumentOutOfRangeException>(() => layer.Weight = -0.1f);
 	}
@@ -63,7 +63,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void Weight_ZeroIsAllowed()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 
 		layer.Weight = 0f;
 
@@ -73,7 +73,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void Properties_StoreAssignedValues()
 	{
-		var layer = new AnimationBlendLayer(CreateClip())
+		var layer = new AnimationBlendLayer(CreateNode())
 		{
 			Weight = 0.25f,
 			TimeOffset = TimeSpan.FromMilliseconds(500),
@@ -93,7 +93,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void AddToBoneFilter_CreatesFilterAndAddsBones()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 
 		layer.AddToBoneFilter(4);
 		layer.AddToBoneFilter(7);
@@ -107,7 +107,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void AddToBoneFilter_Duplicate_DoesNothing()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 		int raised = 0;
 		layer.PropertyChanged += (_, e) =>
 		{
@@ -126,7 +126,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void AddToBoneFilter_RaisesPropertyChanged()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 		string? name = null;
 		layer.PropertyChanged += (_, e) => name = e.PropertyName;
 
@@ -138,7 +138,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void ClearBoneFilter_RemovesFilter()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 		layer.AddToBoneFilter(4);
 
 		layer.ClearBoneFilter();
@@ -149,7 +149,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void ClearBoneFilter_RaisesPropertyChanged_WhenFilterExists()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 		layer.AddToBoneFilter(4);
 		string? name = null;
 		layer.PropertyChanged += (_, e) => name = e.PropertyName;
@@ -162,7 +162,7 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void ClearBoneFilter_WithoutFilter_DoesNotRaisePropertyChanged()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 		bool raised = false;
 		layer.PropertyChanged += (_, _) => raised = true;
 
@@ -174,13 +174,63 @@ public sealed class AnimationBlendLayerTests
 	[Fact]
 	public void IsInBoneFilter_WithoutFilter_ThrowsInvalidOperationException()
 	{
-		var layer = new AnimationBlendLayer(CreateClip());
+		var layer = new AnimationBlendLayer(CreateNode());
 
 		Assert.Throws<InvalidOperationException>(() => layer.IsInBoneFilter(1));
 	}
 
-	private static AnimationClip CreateClip()
+	[Fact]
+	public void MapTime_ClampsToNodeDuration()
 	{
-		return new AnimationClip { Name = "Clip", Duration = 1f };
+		var layer = new AnimationBlendLayer(new AnimationClipNode(CreateClip("Clip", duration: 2f)));
+
+		Assert.Equal(2f, layer.MapTime(TimeSpan.FromSeconds(5f)).TotalSeconds, 0.0001f);
+		Assert.Equal(0f, layer.MapTime(TimeSpan.FromSeconds(-5f)).TotalSeconds, 0.0001f);
+	}
+
+	[Fact]
+	public void MapTime_AppliesTimeOffset()
+	{
+		var layer = new AnimationBlendLayer(new AnimationClipNode(CreateClip("Clip", duration: 2f)))
+		{
+			TimeOffset = TimeSpan.FromSeconds(1)
+		};
+
+		Assert.Equal(0f, layer.MapTime(TimeSpan.FromSeconds(1f)).TotalSeconds, 0.0001f);
+		Assert.Equal(1f, layer.MapTime(TimeSpan.FromSeconds(2f)).TotalSeconds, 0.0001f);
+	}
+
+	[Fact]
+	public void MapTime_LoopWraps()
+	{
+		var layer = new AnimationBlendLayer(new AnimationClipNode(CreateClip("Clip", duration: 2f)))
+		{
+			Flags = AnimationFlags.Loop
+		};
+
+		Assert.Equal(0.5f, layer.MapTime(TimeSpan.FromSeconds(2.5f)).TotalSeconds, 0.0001f);
+	}
+
+	[Fact]
+	public void MapTime_PlayBackwardsReverses()
+	{
+		var layer = new AnimationBlendLayer(new AnimationClipNode(CreateClip("Clip", duration: 2f)))
+		{
+			Flags = AnimationFlags.PlayBackwards
+		};
+
+		Assert.Equal(2f, layer.MapTime(TimeSpan.FromSeconds(0f)).TotalSeconds, 0.0001f);
+		Assert.Equal(0f, layer.MapTime(TimeSpan.FromSeconds(2f)).TotalSeconds, 0.0001f);
+	}
+
+	private static AnimationTreeNode CreateNode()
+	{
+		return new AnimationClipNode(CreateClip());
+	}
+
+	private static AnimationClip CreateClip(string name = "Clip", float duration = 1f)
+	{
+		return new AnimationClip { Name = name, Duration = duration };
 	}
 }
+

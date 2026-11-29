@@ -3,18 +3,24 @@ using Microsoft.Xna.Framework;
 namespace DigitalRiseModel.Animation;
 
 /// <summary>
-/// Plays animation clips from a <see cref="DrModelInstance"/> model by writing keyframe
-/// poses into the instance's local bone transforms.
+/// Plays an <see cref="AnimationTreeNode"/> on a <see cref="DrModelInstance"/> by evaluating the
+/// tree at the current time and writing the resulting poses into the instance's local bone
+/// transforms.
 /// </summary>
+/// <remarks>
+/// The controller owns time, looping, reverse playback and crossfading. The pose itself comes from
+/// the tree, so the same controller can play a single clip or a blend of clips layered with bone
+/// filters.
+/// </remarks>
 public sealed class AnimationController
 {
 	private readonly DrModelInstance _instance;
-	private IAnimationClip? _currentClip;
+	private AnimationTreeNode? _currentTree;
 	private TimeSpan _time;
 	private bool _isPlaying;
 	private float _speed = 1f;
 
-	private IAnimationClip? _fadeFromClip;
+	private AnimationTreeNode? _fadeFromTree;
 	private AnimationFlags _fadeFromFlags;
 	private TimeSpan _fadeFromTime;
 	private TimeSpan _fadeDuration;
@@ -22,6 +28,8 @@ public sealed class AnimationController
 	private SrtTransform[] _fadePoses = [];
 	private bool[] _fadeHasPose = [];
 	private readonly List<int> _fadeTouched = [];
+
+	private readonly PoseWriter _writer;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="AnimationController"/> class.
@@ -33,6 +41,7 @@ public sealed class AnimationController
 		ArgumentNullException.ThrowIfNull(instance);
 
 		_instance = instance;
+		_writer = new PoseWriter(this);
 	}
 
 	/// <summary>
@@ -41,25 +50,25 @@ public sealed class AnimationController
 	public DrModelInstance Instance => _instance;
 
 	/// <summary>
-	/// Gets the clip that is currently playing, or <see langword="null"/> when no clip is active.
+	/// Gets the tree that is currently playing, or <see langword="null"/> when nothing is active.
 	/// </summary>
-	public IAnimationClip? CurrentClip => _currentClip;
+	public AnimationTreeNode? CurrentTree => _currentTree;
 
 	/// <summary>
-	/// Gets the current time within <see cref="CurrentClip"/>.
+	/// Gets the time within <see cref="CurrentTree"/>.
 	/// </summary>
 	public TimeSpan Time => _time;
 
 	/// <summary>
-	/// Gets the duration of <see cref="CurrentClip"/>, or <see cref="TimeSpan.Zero"/>
-	/// when no clip is active.
+	/// Gets the duration of <see cref="CurrentTree"/>, or <see cref="TimeSpan.Zero"/> when nothing
+	/// is active.
 	/// </summary>
-	public TimeSpan Duration => _currentClip is null
+	public TimeSpan Duration => _currentTree is null
 		? TimeSpan.Zero
-		: TimeSpan.FromSeconds(_currentClip.Duration);
+		: TimeSpan.FromSeconds(_currentTree.Duration);
 
 	/// <summary>
-	/// Gets a value indicating whether a clip is currently advancing.
+	/// Gets a value indicating whether the animation is currently advancing.
 	/// </summary>
 	public bool IsPlaying => _isPlaying;
 
@@ -82,7 +91,7 @@ public sealed class AnimationController
 
 	/// <summary>
 	/// Gets or sets the playback speed multiplier. The value must be non-negative;
-	/// use <see cref="PlayBackwards"/> for reverse playback. Defaults to 1.
+	/// use <see cref="AnimationFlags.PlayBackwards"/> for reverse playback. Defaults to 1.
 	/// </summary>
 	/// <exception cref="ArgumentOutOfRangeException">The assigned value is negative.</exception>
 	public float Speed
@@ -98,7 +107,7 @@ public sealed class AnimationController
 	/// <summary>
 	/// Gets a value indicating whether a crossfade is currently in progress.
 	/// </summary>
-	public bool IsCrossfading => _fadeFromClip is not null;
+	public bool IsCrossfading => _fadeFromTree is not null;
 
 	/// <summary>
 	/// Plays a clip by name from <see cref="DrModel.Animations"/>.
@@ -120,29 +129,29 @@ public sealed class AnimationController
 			return false;
 		}
 
-		Play(clip, flags);
+		Play(new AnimationClipNode(clip), flags);
 		return true;
 	}
 
 	/// <summary>
-	/// Plays a clip from its beginning. All bones are first reset to the model's bind pose,
-	/// then the clip's first frame is applied.
+	/// Plays a tree from its beginning. All bones are first reset to the model's bind pose, then
+	/// the tree's first frame is applied.
 	/// </summary>
-	/// <param name="clip">The clip to play.</param>
+	/// <param name="tree">The tree to play.</param>
 	/// <param name="flags">
-	/// Playback flags applied before the clip starts. Defaults to <see cref="AnimationFlags.None"/>.
+	/// Playback flags applied before the tree starts. Defaults to <see cref="AnimationFlags.None"/>.
 	/// </param>
-	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
-	public void Play(IAnimationClip clip, AnimationFlags flags = AnimationFlags.None)
+	/// <exception cref="ArgumentNullException"><paramref name="tree"/> is <see langword="null"/>.</exception>
+	public void Play(AnimationTreeNode tree, AnimationFlags flags = AnimationFlags.None)
 	{
-		ArgumentNullException.ThrowIfNull(clip);
+		ArgumentNullException.ThrowIfNull(tree);
 
 		Flags = flags;
 		ResetToBindPose();
-		_fadeFromClip = null;
-		_currentClip = clip;
+		_fadeFromTree = null;
+		_currentTree = tree;
 		_time = PlayBackwards
-			? TimeSpan.FromSeconds(clip.Duration)
+			? TimeSpan.FromSeconds(tree.Duration)
 			: TimeSpan.Zero;
 		_isPlaying = true;
 		ApplyPose();
@@ -150,7 +159,7 @@ public sealed class AnimationController
 
 	/// <summary>
 	/// Crossfades to a clip by name from <see cref="DrModel.Animations"/>. The current pose is
-	/// blended into the new clip's pose over <paramref name="crossfadeDuration"/>.
+	/// blended into the new tree's pose over <paramref name="crossfadeDuration"/>.
 	/// </summary>
 	/// <param name="clipName">The clip name.</param>
 	/// <param name="crossfadeDuration">
@@ -175,56 +184,56 @@ public sealed class AnimationController
 			return false;
 		}
 
-		Crossfade(clip, crossfadeDuration, flags);
+		Crossfade(new AnimationClipNode(clip), crossfadeDuration, flags);
 		return true;
 	}
 
 	/// <summary>
-	/// Crossfades to a clip. The current pose is blended into the new clip's pose over
+	/// Crossfades to a tree. The current pose is blended into the new tree's pose over
 	/// <paramref name="crossfadeDuration"/>.
 	/// </summary>
-	/// <param name="clip">The clip to crossfade to.</param>
+	/// <param name="tree">The tree to crossfade to.</param>
 	/// <param name="crossfadeDuration">
-	/// The blend duration. Zero or negative starts the clip immediately without blending.
+	/// The blend duration. Zero or negative starts the tree immediately without blending.
 	/// </param>
 	/// <param name="flags">
-	/// Playback flags applied before the clip starts. Defaults to <see cref="AnimationFlags.None"/>.
+	/// Playback flags applied before the tree starts. Defaults to <see cref="AnimationFlags.None"/>.
 	/// </param>
 	/// <remarks>
 	/// <para>
-	/// The outgoing clip keeps advancing during the blend, so both poses are sampled at their
-	/// own times. The incoming clip starts from its first frame and is played from there.
+	/// The outgoing tree keeps advancing during the blend, so both poses are sampled at their
+	/// own times. The incoming tree starts from its first frame and is played from there.
 	/// </para>
 	/// <para>
-	/// Passing the clip that is already playing is a no-op, so a state machine can call this
+	/// Passing the tree that is already playing is a no-op, so a state machine can call this
 	/// every frame without restarting the animation.
 	/// </para>
 	/// </remarks>
-	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
+	/// <exception cref="ArgumentNullException"><paramref name="tree"/> is <see langword="null"/>.</exception>
 	public void Crossfade(
-		IAnimationClip clip,
+		AnimationTreeNode tree,
 		TimeSpan crossfadeDuration,
 		AnimationFlags flags = AnimationFlags.None)
 	{
-		ArgumentNullException.ThrowIfNull(clip);
+		ArgumentNullException.ThrowIfNull(tree);
 
-		if (ReferenceEquals(_currentClip, clip))
+		if (IsSameTree(_currentTree, tree))
 		{
-			// Already playing this clip; restarting would jump the animation, so do nothing.
+			// Already playing this tree; restarting would jump the animation, so do nothing.
 			return;
 		}
 
-		if (crossfadeDuration <= TimeSpan.Zero || _currentClip is null)
+		if (crossfadeDuration <= TimeSpan.Zero || _currentTree is null)
 		{
-			Play(clip, flags);
+			Play(tree, flags);
 			return;
 		}
 
 		// Capture the pose that is on screen right now; it becomes the outgoing side of the
-		// blend so the transition starts exactly where the previous clip left off. Its flags
-		// are captured too, so the outgoing clip keeps its own loop/reverse behaviour while
-		// the incoming clip uses the flags passed in.
-		_fadeFromClip = _currentClip;
+		// blend so the transition starts exactly where the previous tree left off. Its flags
+		// are captured too, so the outgoing tree keeps its own loop/reverse behaviour while
+		// the incoming tree uses the flags passed in.
+		_fadeFromTree = _currentTree;
 		_fadeFromFlags = Flags;
 		_fadeFromTime = _time;
 		_fadeDuration = crossfadeDuration;
@@ -232,9 +241,9 @@ public sealed class AnimationController
 
 		Flags = flags;
 
-		_currentClip = clip;
+		_currentTree = tree;
 		_time = PlayBackwards
-			? TimeSpan.FromSeconds(clip.Duration)
+			? TimeSpan.FromSeconds(tree.Duration)
 			: TimeSpan.Zero;
 		_isPlaying = true;
 
@@ -243,19 +252,19 @@ public sealed class AnimationController
 	}
 
 	/// <summary>
-	/// Stops playback, clears the current clip and resets the instance to the bind pose.
+	/// Stops playback, clears the current tree and resets the instance to the bind pose.
 	/// </summary>
 	public void Stop()
 	{
-		_currentClip = null;
+		_currentTree = null;
 		_time = TimeSpan.Zero;
 		_isPlaying = false;
-		_fadeFromClip = null;
+		_fadeFromTree = null;
 		ResetToBindPose();
 	}
 
 	/// <summary>
-	/// Pauses playback without clearing the current clip.
+	/// Pauses playback without clearing the current tree.
 	/// </summary>
 	public void Pause()
 	{
@@ -263,12 +272,12 @@ public sealed class AnimationController
 	}
 
 	/// <summary>
-	/// Resumes the current clip from its current time. If the clip has finished,
-	/// playback restarts from its beginning.
+	/// Resumes the current tree from its current time. If it has finished, playback restarts from
+	/// its beginning.
 	/// </summary>
 	public void Resume()
 	{
-		if (_currentClip is null)
+		if (_currentTree is null)
 		{
 			return;
 		}
@@ -291,12 +300,12 @@ public sealed class AnimationController
 
 	/// <summary>
 	/// Moves playback to the specified time and applies that pose. The time is clamped
-	/// to the clip's duration. Playback state is not changed.
+	/// to the tree's duration. Playback state is not changed.
 	/// </summary>
-	/// <param name="time">The time within the current clip.</param>
+	/// <param name="time">The time within the current tree.</param>
 	public void Seek(TimeSpan time)
 	{
-		if (_currentClip is null)
+		if (_currentTree is null)
 		{
 			return;
 		}
@@ -317,7 +326,7 @@ public sealed class AnimationController
 	}
 
 	/// <summary>
-	/// Advances the current clip and applies its pose to the instance.
+	/// Advances the current tree and applies its pose to the instance.
 	/// </summary>
 	/// <param name="deltaTime">The elapsed time.</param>
 	/// <exception cref="ArgumentOutOfRangeException">
@@ -333,10 +342,10 @@ public sealed class AnimationController
 				"The elapsed time must not be negative.");
 		}
 
-		// The outgoing clip keeps advancing even while playback is paused, so a crossfade can
-		// finish without the incoming clip moving. It advances with the flags it was playing
-		// under, not the ones the incoming clip was started with.
-		if (_fadeFromClip is not null)
+		// The outgoing tree keeps advancing even while playback is paused, so a crossfade can
+		// finish without the incoming tree moving. It advances with the flags it was playing
+		// under, not the ones the incoming tree was started with.
+		if (_fadeFromTree is not null)
 		{
 			bool fadeFromBackwards = (_fadeFromFlags & AnimationFlags.PlayBackwards) != 0;
 
@@ -346,11 +355,11 @@ public sealed class AnimationController
 
 			if (_fadeElapsed >= _fadeDuration)
 			{
-				_fadeFromClip = null;
+				_fadeFromTree = null;
 			}
 		}
 
-		if (!_isPlaying || _currentClip is null)
+		if (!_isPlaying || _currentTree is null)
 		{
 			ApplyPose();
 			return;
@@ -403,6 +412,25 @@ public sealed class AnimationController
 		return remainder < 0 ? remainder + period : remainder;
 	}
 
+	/// <summary>
+	/// Gets whether two trees represent the same animation. Trees are compared by reference, and
+	/// clip nodes additionally count as the same tree when they wrap the same clip. That keeps
+	/// the by-name <see cref="Play(string, AnimationFlags)"/> and
+	/// <see cref="Crossfade(string, TimeSpan, AnimationFlags)"/> overloads idempotent even though
+	/// they wrap the clip in a new node on every call.
+	/// </summary>
+	private static bool IsSameTree(AnimationTreeNode? left, AnimationTreeNode right)
+	{
+		if (ReferenceEquals(left, right))
+		{
+			return true;
+		}
+
+		return left is AnimationClipNode leftClip
+			&& right is AnimationClipNode rightClip
+			&& ReferenceEquals(leftClip.Clip, rightClip.Clip);
+	}
+
 	private void ResetToBindPose()
 	{
 		for (int i = 0; i < _instance.BoneCount; i++)
@@ -413,7 +441,7 @@ public sealed class AnimationController
 
 	private void ApplyPose()
 	{
-		if (_currentClip is null)
+		if (_currentTree is null)
 		{
 			return;
 		}
@@ -422,53 +450,62 @@ public sealed class AnimationController
 
 		if (blend >= 1f)
 		{
-			foreach (AnimationChannel channel in _currentClip.Channels)
-			{
-				if (channel.Keyframes.Length == 0)
-				{
-					continue;
-				}
-
-				SrtTransform pose = channel.Sample(_time);
-				_instance.SetLocalTransform(channel.BoneIndex, pose.ToMatrix());
-			}
-
+			_currentTree.Evaluate(_time, _writer);
 			return;
 		}
 
-		// Collect the outgoing pose once, then blend the incoming clip over it. Channels that
-		// only the outgoing clip animates must keep their pose, so blend onto the captured
-		// values rather than sampling the incoming clip alone.
+		ApplyCrossfadePose(blend);
+	}
+
+	/// <summary>
+	/// Evaluates the incoming tree once, then blends its bones onto the captured outgoing pose.
+	/// Bones only the outgoing tree animates keep the outgoing pose for the rest of the blend, so
+	/// they do not snap back to the bind pose.
+	/// </summary>
+	private void ApplyCrossfadePose(float blend)
+	{
+		if (_currentTree is null)
+		{
+			return;
+		}
+
 		CaptureFadePoses();
 
-		foreach (AnimationChannel channel in _currentClip.Channels)
+		var recorder = new PoseRecorder();
+		_currentTree.Evaluate(_time, recorder);
+
+		foreach (PoseRecorder.Entry entry in recorder.Entries)
 		{
-			if (channel.Keyframes.Length == 0)
-			{
-				continue;
-			}
+			SrtTransform pose = entry.Pose;
 
-			SrtTransform incoming = channel.Sample(_time);
-			int boneIndex = channel.BoneIndex;
-
-			if ((uint)boneIndex < (uint)_fadeHasPose.Length && _fadeHasPose[boneIndex])
+			if ((uint)entry.BoneIndex < (uint)_fadeHasPose.Length
+				&& _fadeHasPose[entry.BoneIndex])
 			{
-				incoming = SrtTransform.Interpolate(
-					_fadePoses[boneIndex],
-					incoming,
+				pose = SrtTransform.Interpolate(
+					_fadePoses[entry.BoneIndex],
+					pose,
 					blend,
 					AnimationInterpolation.Linear,
 					AnimationInterpolation.Linear,
 					AnimationInterpolation.Linear);
 			}
 
-			_instance.SetLocalTransform(boneIndex, incoming.ToMatrix());
+			_instance.SetLocalTransform(entry.BoneIndex, pose.ToMatrix());
+		}
+
+		// Bones the incoming tree never touches would otherwise keep last frame's pose.
+		foreach (int boneIndex in _fadeTouched)
+		{
+			if (!recorder.Contains(boneIndex))
+			{
+				_instance.SetLocalTransform(boneIndex, _fadePoses[boneIndex].ToMatrix());
+			}
 		}
 	}
 
 	/// <summary>
-	/// Samples the outgoing clip into the blend buffers and applies any bones the incoming clip
-	/// does not touch, so they do not snap back to the bind pose mid-fade.
+	/// Writes the outgoing tree's pose into the fade buffers and applies any bones the incoming
+	/// tree does not touch.
 	/// </summary>
 	private void CaptureFadePoses()
 	{
@@ -487,51 +524,32 @@ public sealed class AnimationController
 
 		_fadeTouched.Clear();
 
-		if (_fadeFromClip is null)
+		if (_fadeFromTree is null)
 		{
 			return;
 		}
 
 		TimeSpan outgoingTime = ClampFadeTime(
 			_fadeFromTime,
-			TimeSpan.FromSeconds(_fadeFromClip.Duration));
+			TimeSpan.FromSeconds(_fadeFromTree.Duration));
 
-		foreach (AnimationChannel channel in _fadeFromClip.Channels)
+		var captureWriter = new FadeCaptureWriter(this);
+		_fadeFromTree.Evaluate(outgoingTime, captureWriter);
+
+		// Bones the incoming tree leaves alone would otherwise keep the previous frame's pose;
+		// apply the outgoing pose for them while the blend lasts.
+		foreach (int boneIndex in _fadeTouched)
 		{
-			if (channel.Keyframes.Length == 0)
+			if (!AnimatesBone(_currentTree, boneIndex))
 			{
-				continue;
+				_instance.SetLocalTransform(boneIndex, _fadePoses[boneIndex].ToMatrix());
 			}
-
-			int boneIndex = channel.BoneIndex;
-
-			if ((uint)boneIndex >= (uint)boneCount)
-			{
-				continue;
-			}
-
-			SrtTransform pose = channel.Sample(outgoingTime);
-
-			if (!_fadeHasPose[boneIndex])
-			{
-				_fadeHasPose[boneIndex] = true;
-				_fadeTouched.Add(boneIndex);
-			}
-
-			// Only fade-out bones that the incoming clip leaves alone; the rest are blended
-			// inside the loop above.
-			if (!AnimatesBone(_currentClip, boneIndex))
-			{
-				_instance.SetLocalTransform(boneIndex, pose.ToMatrix());
-			}
-
-			_fadePoses[boneIndex] = pose;
 		}
 	}
 
 	private float EvaluateBlend()
 	{
-		if (_fadeFromClip is null || _fadeDuration <= TimeSpan.Zero)
+		if (_fadeFromTree is null || _fadeDuration <= TimeSpan.Zero)
 		{
 			return 1f;
 		}
@@ -541,8 +559,8 @@ public sealed class AnimationController
 	}
 
 	/// <summary>
-	/// Maps the outgoing clip's time onto its range using the flags it was playing under, so a
-	/// looping clip wraps and a non-looping one holds on its end frame.
+	/// Maps the outgoing tree's time onto its range using the flags it was playing under, so a
+	/// looping tree wraps and a non-looping one holds on its end frame.
 	/// </summary>
 	private TimeSpan ClampFadeTime(TimeSpan time, TimeSpan duration)
 	{
@@ -571,21 +589,133 @@ public sealed class AnimationController
 		return time > duration ? duration : time;
 	}
 
-	private static bool AnimatesBone(IAnimationClip? clip, int boneIndex)
+	/// <summary>
+	/// Determines whether a tree animates the specified bone, used while blending to decide which
+	/// bones the outgoing tree still controls.
+	/// </summary>
+	private static bool AnimatesBone(AnimationTreeNode? tree, int boneIndex)
 	{
-		if (clip is null)
+		if (tree is null)
 		{
 			return false;
 		}
 
-		foreach (AnimationChannel channel in clip.Channels)
+		var probe = new BoneProbe(boneIndex);
+		tree.Evaluate(TimeSpan.Zero, probe);
+		return probe.Found;
+	}
+
+	/// <summary>
+	/// Writes every bone straight to the instance. Used for the incoming tree outside a crossfade.
+	/// </summary>
+	private sealed class PoseWriter : IAnimationPoseWriter
+	{
+		private readonly AnimationController _controller;
+
+		public PoseWriter(AnimationController controller)
 		{
-			if (channel.BoneIndex == boneIndex && channel.Keyframes.Length > 0)
-			{
-				return true;
-			}
+			_controller = controller;
 		}
 
-		return false;
+		public void Write(int boneIndex, SrtTransform pose)
+		{
+			_controller._instance.SetLocalTransform(boneIndex, pose.ToMatrix());
+		}
+	}
+
+	/// <summary>
+	/// Records a tree's poses in evaluation order so a crossfade can blend them once per bone.
+	/// </summary>
+	private sealed class PoseRecorder : IAnimationPoseWriter
+	{
+		private readonly Dictionary<int, int> _indices = [];
+		private readonly List<Entry> _entries = [];
+
+		public IReadOnlyList<Entry> Entries => _entries;
+
+		public void Write(int boneIndex, SrtTransform pose)
+		{
+			if (_indices.TryGetValue(boneIndex, out int index))
+			{
+				_entries[index] = new Entry(boneIndex, pose);
+				return;
+			}
+
+			_indices[boneIndex] = _entries.Count;
+			_entries.Add(new Entry(boneIndex, pose));
+		}
+
+		public bool Contains(int boneIndex)
+		{
+			return _indices.ContainsKey(boneIndex);
+		}
+
+		public readonly struct Entry
+		{
+			public Entry(int boneIndex, SrtTransform pose)
+			{
+				BoneIndex = boneIndex;
+				Pose = pose;
+			}
+
+			public int BoneIndex { get; }
+
+			public SrtTransform Pose { get; }
+		}
+	}
+
+	/// <summary>
+	/// Captures the outgoing tree's pose into the fade buffers.
+	/// </summary>
+	private sealed class FadeCaptureWriter : IAnimationPoseWriter
+	{
+		private readonly AnimationController _controller;
+
+		public FadeCaptureWriter(AnimationController controller)
+		{
+			_controller = controller;
+		}
+
+		public void Write(int boneIndex, SrtTransform pose)
+		{
+			AnimationController controller = _controller;
+
+			if ((uint)boneIndex >= (uint)controller._instance.BoneCount)
+			{
+				return;
+			}
+
+			if (!controller._fadeHasPose[boneIndex])
+			{
+				controller._fadeHasPose[boneIndex] = true;
+				controller._fadeTouched.Add(boneIndex);
+			}
+
+			controller._fadePoses[boneIndex] = pose;
+		}
+	}
+
+	/// <summary>
+	/// Detects whether a tree animates a bone without changing any state.
+	/// </summary>
+	private sealed class BoneProbe : IAnimationPoseWriter
+	{
+		private readonly int _boneIndex;
+
+		public BoneProbe(int boneIndex)
+		{
+			_boneIndex = boneIndex;
+		}
+
+		public bool Found { get; private set; }
+
+		public void Write(int boneIndex, SrtTransform pose)
+		{
+			if (boneIndex == _boneIndex)
+			{
+				Found = true;
+			}
+		}
 	}
 }
+
