@@ -16,8 +16,9 @@ namespace DigitalRiseModel.Animation;
 /// </para>
 /// <para>
 /// Each bone is baked from the layers that animate it and pass their
-/// <see cref="AnimationBlendLayer.BoneFilter"/>: the key times are the union of the layers'
-/// offset-shifted keyframes, and the pose at each key time is the weighted blend of those
+/// <see cref="AnimationBlendLayer.HasBoneFilter"/> and
+/// <see cref="AnimationBlendLayer.IsInBoneFilter(int)"/>: the key times are the union of the
+/// layers' offset-shifted keyframes, and the pose at each key time is the weighted blend of those
 /// layers. <see cref="AnimationBlendLayer.TimeOffset"/> places the layer on the blended timeline
 /// and <see cref="AnimationBlendLayer.Flags"/> map the blended time onto the layer's clip:
 /// <see cref="AnimationFlags.PlayBackwards"/> reverses it and <see cref="AnimationFlags.Loop"/>
@@ -160,7 +161,7 @@ public sealed class BlendedAnimationClip : IAnimationClip
 					continue;
 				}
 
-				if (layer.BoneFilter is { } filter && !filter.Contains(channel.BoneIndex))
+				if (layer.HasBoneFilter && !layer.IsInBoneFilter(channel.BoneIndex))
 				{
 					continue;
 				}

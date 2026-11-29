@@ -123,19 +123,21 @@ This is the same work the controller does. It is useful when you need blending, 
 ### How do I describe a multi-layer blend?
 
 `BlendedAnimationClip` holds an observable `Layers` collection of `AnimationBlendLayer` values.
-Each layer pairs a clip with a `Weight`, a `TimeOffset`, optional `BoneFilter` bone indices
-(`null` means every bone the clip animates) and `Flags`. The layers are baked together into one
-clip, so you can hand the result straight to a controller.
+Each layer pairs a clip with a `Weight`, a `TimeOffset`, an optional bone filter (no filter means
+every bone the clip animates) and `Flags`. The layers are baked together into one clip, so you can
+hand the result straight to a controller.
 
 ```csharp
 var blended = new BlendedAnimationClip();
 blended.Layers.Add(new AnimationBlendLayer(runClip) { Flags = AnimationFlags.Loop });
-blended.Layers.Add(new AnimationBlendLayer(aimClip)
+
+var aim = new AnimationBlendLayer(aimClip)
 {
     Weight = 0.5f,
-    BoneFilter = [upperBodyBone],
     Flags = AnimationFlags.Loop
-});
+};
+aim.AddToBoneFilter(upperBodyBone);
+blended.Layers.Add(aim);
 ```
 
 ## Animation data
@@ -195,16 +197,28 @@ with its `Clip` and holds:
 | `Clip` | The `AnimationClip` the layer samples. Set in the constructor. |
 | `Weight` | Contribution to the blend. Non-negative; defaults to 1. |
 | `TimeOffset` | Time added to the sampling time. Defaults to zero. |
-| `BoneFilter` | Bone indices the layer affects, or `null` for every bone the clip animates. |
 | `Flags` | `AnimationFlags` that map the layer's time onto its clip. Defaults to `None`. |
+
+The bone filter is built through methods rather than a settable collection, so each edit notifies
+the blend:
+
+| Member | Meaning |
+| --- | --- |
+| `HasBoneFilter` | `true` once a filter exists; otherwise the layer affects every bone. |
+| `AddToBoneFilter(int boneIndex)` | Creates the filter if needed and allows that bone. |
+| `IsInBoneFilter(int boneIndex)` | Whether the filter allows the bone. Throws when `HasBoneFilter` is false. |
+| `ClearBoneFilter()` | Removes the filter, so the layer affects every bone again. |
+
+There is no way to remove a single bone from a filter; use `ClearBoneFilter` and add the bones you
+want back, or remove and re-add the layer with a fresh one.
 
 `BlendedAnimationClip` implements `IAnimationClip` so it can be handed to the controller, which
 plays the baked result. Every layer property feeds the bake:
 
 - `Duration` is the latest time any layer's clip reaches: the largest `TimeOffset + Clip.Duration`.
-- `Channels` has one entry per animated bone. A layer contributes to a bone when its `BoneFilter`
-  is `null` or contains the bone, and its `Weight` is above zero. The channel's key times are the
-  union of the contributing layers' `TimeOffset`-shifted keyframes, and each pose is the
+- `Channels` has one entry per animated bone. A layer contributes to a bone when it has no bone
+  filter (or the filter allows the bone) and its `Weight` is above zero. The channel's key times
+  are the union of the contributing layers' `TimeOffset`-shifted keyframes, and each pose is the
   `Weight`-weighted blend of those layers (translation and scale average linearly, rotation uses
   slerp).
 - `TimeOffset` places a layer on the blended timeline; before its offset the layer holds its

@@ -108,6 +108,12 @@ internal sealed class CharacterGame : Game
 	private const float CameraDistance = 4.5f;
 	private const float CameraHeight = 1.2f;
 
+	/// <summary>
+	/// How quickly the camera catches up to the character's jump height. Higher follows more
+	/// tightly; this value keeps the ground from snapping while still tracking the arc.
+	/// </summary>
+	private const float CameraFollowSharpness = 10f;
+
 	/// <summary>Blend time when switching between the idle and run clips.</summary>
 	private static readonly TimeSpan CrossfadeDuration = TimeSpan.FromMilliseconds(200);
 
@@ -132,11 +138,14 @@ internal sealed class CharacterGame : Game
 		"mixamorig:RightToe"
 	];
 
-	/// <summary>Upward speed at takeoff.</summary>
-	private const float JumpSpeed = 5f;
+	/// <summary>
+	/// Upward speed at takeoff. With the gravity below this gives an apex of about 1.75 m and an
+	/// air time of about one second.
+	/// </summary>
+	private const float JumpSpeed = 7f;
 
 	/// <summary>Downward acceleration while airborne.</summary>
-	private const float Gravity = 16f;
+	private const float Gravity = 14f;
 
 	/// <summary>Shortest time the landing pose is held after touch-down.</summary>
 	private static readonly TimeSpan MinLandingHold = TimeSpan.FromMilliseconds(120);
@@ -197,6 +206,12 @@ internal sealed class CharacterGame : Game
 
 	/// <summary>Elapsed time of the current frame, used to advance the slash independently of the clip.</summary>
 	private TimeSpan _lastDeltaTime;
+
+	/// <summary>
+	/// Smoothed vertical offset the camera adds to its target so it rises and falls with a jump
+	/// instead of snapping to the character's height.
+	/// </summary>
+	private float _cameraHeightOffset;
 
 	public CharacterGame(CommandLineOptions options)
 	{
@@ -305,17 +320,25 @@ internal sealed class CharacterGame : Game
 		HashSet<int> upperBody,
 		out AnimationBlendLayer actionLayer)
 	{
-		var blended = new BlendedAnimationClip();
-		blended.Layers.Add(new AnimationBlendLayer(baseClip)
+		var baseLayer = new AnimationBlendLayer(baseClip)
 		{
-			BoneFilter = lowerBody,
 			Flags = AnimationFlags.Loop
-		});
-
-		actionLayer = new AnimationBlendLayer(actionClip)
-		{
-			BoneFilter = upperBody
 		};
+
+		foreach (int boneIndex in lowerBody)
+		{
+			baseLayer.AddToBoneFilter(boneIndex);
+		}
+
+		actionLayer = new AnimationBlendLayer(actionClip);
+
+		foreach (int boneIndex in upperBody)
+		{
+			actionLayer.AddToBoneFilter(boneIndex);
+		}
+
+		var blended = new BlendedAnimationClip();
+		blended.Layers.Add(baseLayer);
 		blended.Layers.Add(actionLayer);
 
 		return blended;
@@ -435,6 +458,8 @@ internal sealed class CharacterGame : Game
 
 		// The clip drives local transforms, so movement is applied afterwards.
 		_scene.ApplyTransform();
+
+		UpdateCameraFollow(deltaSeconds);
 
 		base.Update(gameTime);
 	}
@@ -974,15 +999,29 @@ internal sealed class CharacterGame : Game
 	}
 
 	/// <summary>
+	/// Smoothly tracks the character's jump height so the camera rises and falls with it. The
+	/// exponential smoothing is frame-rate independent, so the follow feels the same at any frame
+	/// time, and it settles exactly on the ground height when the character lands.
+	/// </summary>
+	/// <param name="deltaSeconds">Elapsed time in seconds.</param>
+	private void UpdateCameraFollow(float deltaSeconds)
+	{
+		float targetHeight = _scene?.Height ?? 0f;
+		float amount = 1f - MathF.Exp(-CameraFollowSharpness * deltaSeconds);
+		_cameraHeightOffset += (targetHeight - _cameraHeightOffset) * amount;
+	}
+
+	/// <summary>
 	/// The camera orbits behind the character's back. Pitch lifts it above or below the shoulder
-	/// line while the look direction stays aimed at the character.
+	/// line while the look direction stays aimed at the character, and the target rises with a
+	/// jump so the character stays framed.
 	/// </summary>
 	private Matrix GetView()
 	{
 		Vector3 position = _scene?.Position ?? Vector3.Zero;
 		Vector3 forward = _scene?.Forward ?? Vector3.UnitZ;
 
-		Vector3 target = position + Vector3.Up * CameraHeight;
+		Vector3 target = position + Vector3.Up * (CameraHeight + _cameraHeightOffset);
 
 		// Orbit behind the character, lifting the camera as pitch grows. The camera options let
 		// automated captures frame the character without touching the sample's code.

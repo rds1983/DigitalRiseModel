@@ -176,11 +176,11 @@ public sealed class BlendedAnimationClipTests
 		AnimationChannel boneOne = CreateChannel(boneIndex: 1, x: 1f);
 		AnimationChannel boneTwo = CreateChannel(boneIndex: 2, x: 2f);
 
+		var layer = new AnimationBlendLayer(CreateClip("Layer", channels: [boneOne, boneTwo]));
+		layer.AddToBoneFilter(2);
+
 		var blended = new BlendedAnimationClip();
-		blended.Layers.Add(new AnimationBlendLayer(CreateClip("Layer", channels: [boneOne, boneTwo]))
-		{
-			BoneFilter = [2]
-		});
+		blended.Layers.Add(layer);
 
 		AnimationChannel baked = Assert.Single(blended.Channels);
 
@@ -271,9 +271,25 @@ public sealed class BlendedAnimationClipTests
 		blended.Layers.Add(layer);
 		Assert.Single(blended.Channels);
 
-		layer.BoneFilter = [99];
+		layer.AddToBoneFilter(99);
 
 		Assert.Empty(blended.Channels);
+	}
+
+	[Fact]
+	public void Channels_RestoredAfterLayerBoneFilterCleared()
+	{
+		AnimationChannel channel = CreateChannel(boneIndex: 1, x: 4f);
+		var layer = new AnimationBlendLayer(CreateClip("Layer", channels: [channel]));
+		layer.AddToBoneFilter(99);
+
+		var blended = new BlendedAnimationClip();
+		blended.Layers.Add(layer);
+		Assert.Empty(blended.Channels);
+
+		layer.ClearBoneFilter();
+
+		Assert.Single(blended.Channels);
 	}
 
 	[Fact]

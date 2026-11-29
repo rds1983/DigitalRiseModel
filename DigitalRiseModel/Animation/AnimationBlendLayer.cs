@@ -13,6 +13,12 @@ namespace DigitalRiseModel.Animation;
 /// </remarks>
 public sealed class AnimationBlendLayer : INotifyPropertyChanged
 {
+	/// <summary>
+	/// The <see cref="PropertyChanged"/> name raised when the bone filter changes. The filter is
+	/// mutated through methods rather than a settable property, so this name stands in for it.
+	/// </summary>
+	public const string BoneFilterPropertyName = "BoneFilter";
+
 	private float _weight = 1f;
 	private TimeSpan _timeOffset;
 	private HashSet<int>? _boneFilter;
@@ -80,22 +86,53 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	}
 
 	/// <summary>
-	/// Gets or sets the set of bone indices this layer affects, or <see langword="null"/> to
-	/// affect every bone the clip animates. Indices are compared against
-	/// <see cref="AnimationChannel.BoneIndex"/>.
+	/// Gets a value indicating whether this layer restricts itself to a subset of bones. When
+	/// <see langword="false"/>, the layer affects every bone its clip animates.
 	/// </summary>
-	public HashSet<int>? BoneFilter
-	{
-		get => _boneFilter;
-		set
-		{
-			if (ReferenceEquals(_boneFilter, value))
-			{
-				return;
-			}
+	public bool HasBoneFilter => _boneFilter is not null;
 
-			_boneFilter = value;
-			OnPropertyChanged(nameof(BoneFilter));
+	/// <summary>
+	/// Gets whether the layer affects the specified bone. Only meaningful when
+	/// <see cref="HasBoneFilter"/> is <see langword="true"/>; otherwise the layer affects every
+	/// bone the clip animates, so there is no filter to test against.
+	/// </summary>
+	/// <param name="boneIndex">The bone index to test, compared against <see cref="AnimationChannel.BoneIndex"/>.</param>
+	/// <returns><see langword="true"/> if the bone is in the filter; otherwise, <see langword="false"/>.</returns>
+	/// <exception cref="InvalidOperationException">The layer has no bone filter.</exception>
+	public bool IsInBoneFilter(int boneIndex)
+	{
+		return _boneFilter is { } filter
+			? filter.Contains(boneIndex)
+			: throw new InvalidOperationException(
+				"The layer has no bone filter. Check HasBoneFilter before calling IsInBoneFilter.");
+	}
+
+	/// <summary>
+	/// Removes the bone filter so the layer affects every bone its clip animates.
+	/// </summary>
+	public void ClearBoneFilter()
+	{
+		if (_boneFilter is null)
+		{
+			return;
+		}
+
+		_boneFilter = null;
+		OnPropertyChanged(BoneFilterPropertyName);
+	}
+
+	/// <summary>
+	/// Restricts the layer to the specified bone. The first call creates the filter; later calls
+	/// add to it. Adding a bone that is already in the filter does nothing.
+	/// </summary>
+	/// <param name="boneIndex">The bone index to allow, compared against <see cref="AnimationChannel.BoneIndex"/>.</param>
+	public void AddToBoneFilter(int boneIndex)
+	{
+		_boneFilter ??= [];
+
+		if (_boneFilter.Add(boneIndex))
+		{
+			OnPropertyChanged(BoneFilterPropertyName);
 		}
 	}
 
