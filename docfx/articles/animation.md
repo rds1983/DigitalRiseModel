@@ -134,16 +134,17 @@ advances time and asks the tree for a pose. There are two node kinds:
 
 ```csharp
 var blended = new AnimationBlendNode();
-blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(runClip)) { Weight = 0.5f });
-blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(walkClip)) { Weight = 0.5f });
+blended.Layers.Add(new AnimationBlendLayer(runClip) { Weight = 0.5f });
+blended.Layers.Add(new AnimationBlendLayer(walkClip) { Weight = 0.5f });
 
 animation.Play(blended);
 ```
 
-Each layer defaults to `Weight` 1, so two layers blend evenly. Here they are set to 0.5 each to
-show the property. Poses for the same bone are averaged by `Weight`: translation and scale
-interpolate linearly, rotation uses spherical interpolation. A layer with `Weight` 0 contributes
-nothing, so weight is the simplest way to fade one animation in and out.
+`AnimationBlendLayer` takes either an `AnimationClip` (wrapped in a node for you) or any
+`AnimationTreeNode`, so a layer can also wrap another blend node. Each layer defaults to `Weight`
+1, so two layers blend evenly. Poses for the same bone are averaged by `Weight`: translation and
+scale interpolate linearly, rotation uses spherical interpolation. A layer with `Weight` 0
+contributes nothing, so weight is the simplest way to fade one animation in and out.
 
 #### How do I blend only part of the body?
 
@@ -152,12 +153,12 @@ lower-body one, such as aiming or swinging a weapon while the legs keep running.
 bone filter so they target different bones instead of averaging over the same ones:
 
 ```csharp
-var lower = new AnimationBlendLayer(new AnimationClipNode(runClip)) { Flags = AnimationFlags.Loop };
+var lower = new AnimationBlendLayer(runClip) { Flags = AnimationFlags.Loop };
 lower.AddToBoneFilter(hipsBone);
 lower.AddToBoneFilter(leftLegBone);
 lower.AddToBoneFilter(rightLegBone);
 
-var upper = new AnimationBlendLayer(new AnimationClipNode(slashClip));
+var upper = new AnimationBlendLayer(slashClip);
 upper.AddToBoneFilter(spineBone);
 upper.AddToBoneFilter(leftArmBone);
 upper.AddToBoneFilter(rightArmBone);
@@ -179,17 +180,17 @@ back.
 its node. This lets a short cycle keep running under a longer one, or a layer play backwards:
 
 ```csharp
-var run = new AnimationBlendLayer(new AnimationClipNode(runClip))
+var run = new AnimationBlendLayer(runClip)
 {
     Flags = AnimationFlags.Loop        // repeat the short cycle for the whole blend
 };
 
-var slash = new AnimationBlendLayer(new AnimationClipNode(slashClip))
+var slash = new AnimationBlendLayer(slashClip)
 {
     TimeOffset = TimeSpan.FromMilliseconds(150)   // start the swing a little later
 };
 
-var sheath = new AnimationBlendLayer(new AnimationClipNode(drawClip))
+var sheath = new AnimationBlendLayer(drawClip)
 {
     Flags = AnimationFlags.PlayBackwards           // play the draw in reverse
 };
@@ -235,7 +236,8 @@ Interpolation is stored per component, so a channel can step its translation whi
 ### AnimationBlendNode and AnimationBlendLayer
 
 `AnimationBlendNode.Layers` is a `List<AnimationBlendLayer>` in the order the layers are blended.
-Each layer is constructed with its `Node` and holds:
+Each layer is constructed with an `AnimationTreeNode` or an `AnimationClip` (wrapped in an
+`AnimationClipNode`) and holds:
 
 | Member | Meaning |
 | --- | --- |

@@ -320,7 +320,7 @@ internal sealed class CharacterGame : Game
 		HashSet<int> upperBody,
 		out AnimationBlendLayer actionLayer)
 	{
-		var baseLayer = new AnimationBlendLayer(new AnimationClipNode(baseClip))
+		var baseLayer = new AnimationBlendLayer(baseClip)
 		{
 			Flags = AnimationFlags.Loop
 		};
@@ -330,7 +330,7 @@ internal sealed class CharacterGame : Game
 			baseLayer.AddToBoneFilter(boneIndex);
 		}
 
-		actionLayer = new AnimationBlendLayer(new AnimationClipNode(actionClip));
+		actionLayer = new AnimationBlendLayer(actionClip);
 
 		foreach (int boneIndex in upperBody)
 		{

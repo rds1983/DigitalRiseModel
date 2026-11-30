@@ -37,6 +37,18 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 		Node = node;
 	}
 
+	/// <summary>
+	/// Initializes a new instance of the <see cref="AnimationBlendLayer"/> class from a single
+	/// clip. The clip is wrapped in an <see cref="AnimationClipNode"/>, so this is the same as
+	/// passing that node to <see cref="AnimationBlendLayer(AnimationTreeNode)"/>.
+	/// </summary>
+	/// <param name="clip">The clip this layer evaluates.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="clip"/> is <see langword="null"/>.</exception>
+	public AnimationBlendLayer(AnimationClip clip)
+		: this(new AnimationClipNode(clip))
+	{
+	}
+
 	/// <inheritdoc />
 	public event PropertyChangedEventHandler? PropertyChanged;
 

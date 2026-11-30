@@ -15,9 +15,40 @@ public sealed class AnimationBlendLayerTests
 	}
 
 	[Fact]
+	public void Constructor_WithClip_WrapsItInClipNode()
+	{
+		AnimationClip clip = CreateClip("Run");
+
+		var layer = new AnimationBlendLayer(clip);
+
+		AnimationClipNode node = Assert.IsType<AnimationClipNode>(layer.Node);
+		Assert.Same(clip, node.Clip);
+	}
+
+	[Fact]
+	public void Constructor_WithClip_BehavesLikeTheNodeOverload()
+	{
+		AnimationClip clip = CreateClip("Run");
+
+		var fromClip = new AnimationBlendLayer(clip);
+		var fromNode = new AnimationBlendLayer(new AnimationClipNode(clip));
+
+		Assert.Equal(fromNode.Node.Name, fromClip.Node.Name);
+		Assert.Equal(fromNode.Node.Duration, fromClip.Node.Duration);
+	}
+
+	[Fact]
 	public void Constructor_NullNode_ThrowsArgumentNullException()
 	{
-		Assert.Throws<ArgumentNullException>(() => new AnimationBlendLayer(null!));
+		Assert.Throws<ArgumentNullException>(
+			() => new AnimationBlendLayer((AnimationTreeNode)null!));
+	}
+
+	[Fact]
+	public void Constructor_NullClip_ThrowsArgumentNullException()
+	{
+		Assert.Throws<ArgumentNullException>(
+			() => new AnimationBlendLayer((AnimationClip)null!));
 	}
 
 	[Fact]
