@@ -33,7 +33,7 @@ public sealed class AnimationClipNodeTests
 	}
 
 	[Fact]
-	public void Evaluate_NullWriter_ThrowsArgumentNullException()
+	public void Evaluate_NullContext_ThrowsArgumentNullException()
 	{
 		var node = new AnimationClipNode(CreateRampClip());
 
@@ -104,9 +104,10 @@ public sealed class AnimationClipNodeTests
 
 	private static SrtTransform Evaluate(AnimationTreeNode node, TimeSpan time)
 	{
-		var writer = new FirstPoseWriter();
-		node.Evaluate(time, writer);
-		return writer.Pose;
+		var context = new AnimationContext();
+		node.Evaluate(time, context);
+		Assert.True(context.TryGetPose(0, out SrtTransform pose));
+		return pose;
 	}
 
 	private static AnimationClip CreateRampClip()
@@ -127,15 +128,5 @@ public sealed class AnimationClipNodeTests
 					])
 			]
 		};
-	}
-
-	private sealed class FirstPoseWriter : IAnimationPoseWriter
-	{
-		public SrtTransform Pose { get; private set; }
-
-		public void Write(int boneIndex, SrtTransform pose)
-		{
-			Pose = pose;
-		}
 	}
 }

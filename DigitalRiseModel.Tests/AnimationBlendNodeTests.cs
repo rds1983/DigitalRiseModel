@@ -320,6 +320,23 @@ public sealed class AnimationBlendNodeTests
 	}
 
 	[Fact]
+	public void Evaluate_NestedLayerWeights_MultiplyDownwards()
+	{
+		// The context collects the whole tree in one buffer, so a layer's weight multiplies into
+		// the layers below it rather than being normalized per blend level. At 0.5 s the inner
+		// clip is at X=2; scaled by the enclosing weight 0.5 it writes weight 0.5, and the outer
+		// layer writes X=0 with weight 0.5. Equal weights average to 1.
+		var inner = new AnimationBlendNode();
+		inner.AddLayer(new AnimationBlendLayer(CreateNode("Inner", channels: [CreateChannel(1, 4f)])));
+
+		var outer = new AnimationBlendNode();
+		outer.AddLayer(new AnimationBlendLayer(inner) { Weight = 0.5f });
+		outer.AddLayer(new AnimationBlendLayer(CreateNode("Outer", channels: [CreateChannel(1, 0f)])) { Weight = 0.5f });
+
+		Assert.Equal(1f, Evaluate(outer, 0.5f)[1].Translation.X, 0.0001f);
+	}
+
+	[Fact]
 	public void AnimationClipNode_ReportsDuration()
 	{
 		var node = new AnimationClipNode(CreateClip("Move", 1.5f));
@@ -428,9 +445,9 @@ public sealed class AnimationBlendNodeTests
 
 	private static Dictionary<int, SrtTransform> Evaluate(AnimationTreeNode node, float seconds)
 	{
-		var writer = new CollectingWriter();
-		node.Evaluate(TimeSpan.FromSeconds(seconds), writer);
-		return writer.Poses;
+		var context = new AnimationContext();
+		node.Evaluate(TimeSpan.FromSeconds(seconds), context);
+		return context.ToDictionary();
 	}
 
 	private static AnimationClipNode CreateNode(
@@ -466,15 +483,5 @@ public sealed class AnimationBlendNodeTests
 					TimeSpan.FromSeconds(endSeconds),
 					new SrtTransform(new Vector3(x, 0, 0), Quaternion.Identity, Vector3.One))
 			]);
-	}
-
-	private sealed class CollectingWriter : IAnimationPoseWriter
-	{
-		public Dictionary<int, SrtTransform> Poses { get; } = [];
-
-		public void Write(int boneIndex, SrtTransform pose)
-		{
-			Poses[boneIndex] = pose;
-		}
 	}
 }

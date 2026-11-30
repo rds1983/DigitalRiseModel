@@ -24,13 +24,13 @@ public abstract class AnimationTreeNode
 	public abstract float Duration { get; }
 
 	/// <summary>
-	/// Evaluates this node at the specified time and writes each animated bone's pose to
-	/// <paramref name="writer"/>.
+	/// Evaluates this node at the specified time, writing each animated bone's pose into
+	/// <paramref name="context"/>.
 	/// </summary>
 	/// <param name="time">The time within the node.</param>
-	/// <param name="writer">The receiver of the bone poses.</param>
-	/// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
-	public abstract void Evaluate(TimeSpan time, IAnimationPoseWriter writer);
+	/// <param name="context">The context that accumulates the pose.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/>.</exception>
+	internal abstract void Evaluate(TimeSpan time, AnimationContext context);
 
 	/// <summary>
 	/// Notifies the owning layer that this node changed, which walks up to the root blend and

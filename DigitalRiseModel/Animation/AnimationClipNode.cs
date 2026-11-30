@@ -55,9 +55,9 @@ public sealed class AnimationClipNode : AnimationTreeNode
 	public override float Duration => Clip.Duration;
 
 	/// <inheritdoc />
-	public override void Evaluate(TimeSpan time, IAnimationPoseWriter writer)
+	internal override void Evaluate(TimeSpan time, AnimationContext context)
 	{
-		ArgumentNullException.ThrowIfNull(writer);
+		ArgumentNullException.ThrowIfNull(context);
 
 		TimeSpan sampleTime = AnimationTimeMap.Map(time, Clip.Duration, TimeOffset, Flags);
 
@@ -68,7 +68,7 @@ public sealed class AnimationClipNode : AnimationTreeNode
 				continue;
 			}
 
-			writer.Write(channel.BoneIndex, channel.Sample(sampleTime));
+			context.Write(channel.BoneIndex, channel.Sample(sampleTime), 1f);
 		}
 	}
 }

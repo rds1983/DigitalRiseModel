@@ -146,16 +146,9 @@ public sealed class AnimationBlendNode : AnimationTreeNode
 	}
 
 	/// <inheritdoc />
-	public override void Evaluate(TimeSpan time, IAnimationPoseWriter writer)
+	internal override void Evaluate(TimeSpan time, AnimationContext context)
 	{
-		ArgumentNullException.ThrowIfNull(writer);
-
-		if (_layers.Count == 0)
-		{
-			return;
-		}
-
-		var accumulator = new PoseAccumulator();
+		ArgumentNullException.ThrowIfNull(context);
 
 		foreach (AnimationBlendLayer layer in _layers)
 		{
@@ -164,101 +157,9 @@ public sealed class AnimationBlendNode : AnimationTreeNode
 				continue;
 			}
 
-			var layerWriter = new LayerWriter(accumulator, layer);
-			layer.Node.Evaluate(layer.MapTime(time), layerWriter);
-		}
-
-		accumulator.Flush(writer);
-	}
-
-	/// <summary>
-	/// Collects weighted poses per bone and combines them before forwarding them to the real
-	/// writer. A bone written by several layers is averaged by weight. Bones are emitted in the
-	/// order they were first written, so the output is deterministic.
-	/// </summary>
-	private sealed class PoseAccumulator
-	{
-		private readonly Dictionary<int, int> _indices = [];
-		private readonly List<Entry> _entries = [];
-
-		public void Add(int boneIndex, SrtTransform pose, float weight)
-		{
-			if (_indices.TryGetValue(boneIndex, out int index))
-			{
-				_entries[index] = _entries[index].Add(pose, weight);
-				return;
-			}
-
-			_indices[boneIndex] = _entries.Count;
-			_entries.Add(new Entry(boneIndex, pose, weight));
-		}
-
-		public void Flush(IAnimationPoseWriter writer)
-		{
-			foreach (Entry entry in _entries)
-			{
-				writer.Write(entry.BoneIndex, entry.Pose);
-			}
-		}
-
-		private struct Entry
-		{
-			public Entry(int boneIndex, SrtTransform pose, float weight)
-			{
-				BoneIndex = boneIndex;
-				Pose = pose;
-				TotalWeight = weight;
-			}
-
-			public int BoneIndex { get; }
-
-			public SrtTransform Pose { get; private set; }
-
-			public float TotalWeight { get; private set; }
-
-			public readonly Entry Add(SrtTransform pose, float weight)
-			{
-				float total = TotalWeight + weight;
-
-				var result = this;
-				result.Pose = total <= 0f
-					? pose
-					: SrtTransform.Interpolate(
-						Pose,
-						pose,
-						weight / total,
-						AnimationInterpolation.Linear,
-						AnimationInterpolation.Linear,
-						AnimationInterpolation.Linear);
-				result.TotalWeight = total;
-				return result;
-			}
-		}
-	}
-
-	/// <summary>
-	/// Forwards a layer's poses into the accumulator, dropping bones the layer's filter excludes
-	/// and tagging each pose with the layer weight.
-	/// </summary>
-	private sealed class LayerWriter : IAnimationPoseWriter
-	{
-		private readonly PoseAccumulator _accumulator;
-		private readonly AnimationBlendLayer _layer;
-
-		public LayerWriter(PoseAccumulator accumulator, AnimationBlendLayer layer)
-		{
-			_accumulator = accumulator;
-			_layer = layer;
-		}
-
-		public void Write(int boneIndex, SrtTransform pose)
-		{
-			if (_layer.HasBoneFilter && !_layer.IsInBoneFilter(boneIndex))
-			{
-				return;
-			}
-
-			_accumulator.Add(boneIndex, pose, _layer.Weight);
+			context.BeginLayer(layer);
+			layer.Node.Evaluate(layer.MapTime(time), context);
+			context.EndLayer(layer);
 		}
 	}
 }

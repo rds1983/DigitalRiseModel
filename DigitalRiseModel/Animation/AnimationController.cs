@@ -27,7 +27,7 @@ public sealed class AnimationController
 	private TimeSpan _fadeDuration;
 	private TimeSpan _fadeElapsed;
 
-	private readonly PoseWriter _writer;
+	private readonly AnimationContext _context;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="AnimationController"/> class.
@@ -39,7 +39,7 @@ public sealed class AnimationController
 		ArgumentNullException.ThrowIfNull(instance);
 
 		_instance = instance;
-		_writer = new PoseWriter(this);
+		_context = new AnimationContext();
 	}
 
 	/// <summary>
@@ -593,25 +593,9 @@ public sealed class AnimationController
 			oldLayer.TimeOffset = _time - _fadeFromTime;
 		}
 
-		_currentTree.Evaluate(_time, _writer);
-	}
-
-	/// <summary>
-	/// Writes every bone straight to the instance.
-	/// </summary>
-	private sealed class PoseWriter : IAnimationPoseWriter
-	{
-		private readonly AnimationController _controller;
-
-		public PoseWriter(AnimationController controller)
-		{
-			_controller = controller;
-		}
-
-		public void Write(int boneIndex, SrtTransform pose)
-		{
-			_controller._instance.SetLocalTransform(boneIndex, pose.ToMatrix());
-		}
+		_context.Reset();
+		_currentTree.Evaluate(_time, _context);
+		_context.ApplyTo(_instance);
 	}
 }
 
