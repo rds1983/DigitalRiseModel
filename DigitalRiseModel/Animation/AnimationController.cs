@@ -22,7 +22,7 @@ public sealed class AnimationController
 	private float _speed = 1f;
 
 	private AnimationBlendNode? _fadeBlend;
-	private AnimationTreeNode? _incomingTree;
+	private AnimationTreeNode? _newTree;
 	private TimeSpan _fadeFromTime;
 	private TimeSpan _fadeDuration;
 	private TimeSpan _fadeElapsed;
@@ -49,8 +49,8 @@ public sealed class AnimationController
 
 	/// <summary>
 	/// Gets the tree that is currently playing, or <see langword="null"/> when nothing is active.
-	/// During a crossfade this is the incoming tree, because that is what the pose switches to
-	/// when the blend finishes; the blend itself is internal.
+	/// During a crossfade this is the blend node; when the blend finishes it switches to the
+	/// incoming tree.
 	/// </summary>
 	public AnimationTreeNode? CurrentTree => _currentTree;
 
@@ -60,12 +60,13 @@ public sealed class AnimationController
 	public TimeSpan Time => _time;
 
 	/// <summary>
-	/// Gets the duration of <see cref="CurrentTree"/>, or <see cref="TimeSpan.Zero"/> when nothing
-	/// is active.
+	/// Gets the duration of the playing clip, or <see cref="TimeSpan.Zero"/> when nothing is
+	/// active. While a crossfade is running this is the incoming clip's duration, because that is
+	/// the clip playback continues with once the blend finishes.
 	/// </summary>
-	public TimeSpan Duration => _currentTree is null
-		? TimeSpan.Zero
-		: TimeSpan.FromSeconds(_currentTree.Duration);
+	public TimeSpan Duration => (_newTree ?? _currentTree) is { } tree
+		? TimeSpan.FromSeconds(tree.Duration)
+		: TimeSpan.Zero;
 
 	/// <summary>
 	/// Gets a value indicating whether the animation is currently advancing.
@@ -163,7 +164,7 @@ public sealed class AnimationController
 	{
 		ArgumentNullException.ThrowIfNull(tree);
 
-		EndCrossfade();
+		ClearCrossfade();
 		Flags = flags;
 		ResetToBindPose();
 		_currentTree = tree;
@@ -304,14 +305,16 @@ public sealed class AnimationController
 		_fadeBlend = new AnimationBlendNode();
 		_fadeBlend.Layers.Add(oldLayer);
 		_fadeBlend.Layers.Add(newLayer);
-		_incomingTree = tree;
 
 		_fadeDuration = crossfadeDuration;
 		_fadeElapsed = TimeSpan.Zero;
 
 		Flags = flags;
 
-		_currentTree = tree;
+		// The blend node is what plays while the fade runs; _newTree is what takes over when it
+		// finishes.
+		_newTree = tree;
+		_currentTree = _fadeBlend;
 		_time = PlayBackwards
 			? TimeSpan.FromSeconds(tree.Duration)
 			: TimeSpan.Zero;
@@ -325,7 +328,7 @@ public sealed class AnimationController
 	/// </summary>
 	public void Stop()
 	{
-		EndCrossfade();
+		ClearCrossfade();
 		_currentTree = null;
 		_time = TimeSpan.Zero;
 		_isPlaying = false;
@@ -479,13 +482,23 @@ public sealed class AnimationController
 	/// </summary>
 	private void EndCrossfade()
 	{
-		if (_incomingTree is not null)
+		if (_newTree is not null)
 		{
-			_currentTree = _incomingTree;
-			_incomingTree = null;
+			_currentTree = _newTree;
+			_newTree = null;
 		}
 
 		_fadeBlend = null;
+	}
+
+	/// <summary>
+	/// Abandons any crossfade without switching to the incoming tree, used when playback is
+	/// replaced outright or stopped.
+	/// </summary>
+	private void ClearCrossfade()
+	{
+		_fadeBlend = null;
+		_newTree = null;
 	}
 
 	private static long NormalizeTicks(long ticks, long period)
@@ -528,38 +541,31 @@ public sealed class AnimationController
 			return;
 		}
 
+		// While a crossfade runs, its two layers are driven from the current time: the incoming
+		// layer tracks the incoming playhead (_time, via the blend's own evaluation time) and the
+		// outgoing layer tracks its own captured playhead through TimeOffset, so each keeps
+		// advancing at its own rate. The weights fade the outgoing layer out as the blend elapses.
+		// This runs here, after time has advanced, because both the weights and the offset depend
+		// on it.
 		if (_fadeBlend is not null)
 		{
-			UpdateCrossfadeBlend(_fadeBlend.Layers[0], _fadeBlend.Layers[1], _fadeElapsed);
-			_fadeBlend.Evaluate(_time, _writer);
-			return;
+			AnimationBlendLayer oldLayer = _fadeBlend.Layers[0];
+			AnimationBlendLayer newLayer = _fadeBlend.Layers[1];
+
+			float blend = _fadeDuration > TimeSpan.Zero
+				? Math.Clamp((float)(_fadeElapsed.Ticks / (double)_fadeDuration.Ticks), 0f, 1f)
+				: 1f;
+
+			oldLayer.Weight = 1f - blend;
+			newLayer.Weight = blend;
+
+			// _fadeFromTime is the outgoing layer's forward parameter, and MapTime applies the
+			// layer's PlayBackwards reversal itself, so the plain difference yields the outgoing
+			// playhead for forward and reversed playback alike.
+			oldLayer.TimeOffset = _time - _fadeFromTime;
 		}
 
 		_currentTree.Evaluate(_time, _writer);
-	}
-
-	/// <summary>
-	/// Drives the two crossfade layers. The incoming layer tracks the incoming playhead
-	/// (<see cref="_time"/>) and the outgoing layer tracks its own captured playhead, so each
-	/// keeps advancing at its own rate; the weights fade the outgoing layer out as the blend
-	/// elapses.
-	/// </summary>
-	private void UpdateCrossfadeBlend(
-		AnimationBlendLayer oldLayer,
-		AnimationBlendLayer newLayer,
-		TimeSpan elapsed)
-	{
-		float blend = _fadeDuration > TimeSpan.Zero
-			? Math.Clamp((float)(elapsed.Ticks / (double)_fadeDuration.Ticks), 0f, 1f)
-			: 1f;
-
-		oldLayer.Weight = 1f - blend;
-		newLayer.Weight = blend;
-
-		// Both layers are evaluated at _time. _fadeFromTime is the outgoing layer's forward
-		// parameter, and MapTime applies the layer's PlayBackwards reversal itself, so the plain
-		// difference yields the outgoing playhead for forward and reversed playback alike.
-		oldLayer.TimeOffset = _time - _fadeFromTime;
 	}
 
 	/// <summary>

@@ -753,13 +753,14 @@ public sealed class AnimationControllerTests
 
 		controller.Crossfade("Other", TimeSpan.FromMilliseconds(400));
 		Assert.True(controller.IsCrossfading);
-		Assert.Equal("Other", controller.CurrentTree!.Name);
+		Assert.IsType<AnimationBlendNode>(controller.CurrentTree);
 
 		controller.Update(TimeSpan.FromMilliseconds(400));
 
 		Assert.False(controller.IsCrossfading);
 
-		// Once the blend ends the incoming clip owns the pose outright.
+		// Once the blend ends the current tree is the incoming clip, which owns the pose outright.
+		Assert.Equal("Other", controller.CurrentTree!.Name);
 		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
 	}
 
@@ -874,11 +875,12 @@ public sealed class AnimationControllerTests
 		controller.Crossfade(instance.Model.Animations["Other"], TimeSpan.FromMilliseconds(400));
 
 		Assert.True(controller.IsCrossfading);
-		Assert.Equal("Other", controller.CurrentTree!.Name);
+		Assert.IsType<AnimationBlendNode>(controller.CurrentTree);
 
 		controller.Update(TimeSpan.FromMilliseconds(400));
 
 		Assert.False(controller.IsCrossfading);
+		Assert.Equal("Other", controller.CurrentTree!.Name);
 		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
 	}
 
