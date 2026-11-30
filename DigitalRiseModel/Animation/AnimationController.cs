@@ -22,6 +22,7 @@ public sealed class AnimationController
 	private float _speed = 1f;
 
 	private AnimationBlendNode? _fadeBlend;
+	private AnimationTreeNode? _incomingTree;
 	private TimeSpan _fadeFromTime;
 	private TimeSpan _fadeDuration;
 	private TimeSpan _fadeElapsed;
@@ -303,6 +304,7 @@ public sealed class AnimationController
 		_fadeBlend = new AnimationBlendNode();
 		_fadeBlend.Layers.Add(oldLayer);
 		_fadeBlend.Layers.Add(newLayer);
+		_incomingTree = tree;
 
 		_fadeDuration = crossfadeDuration;
 		_fadeElapsed = TimeSpan.Zero;
@@ -472,11 +474,17 @@ public sealed class AnimationController
 	}
 
 	/// <summary>
-	/// Drops the crossfade blend, handing the pose over to the incoming tree, which has been
-	/// advancing in step with the blend. The current time is left untouched.
+	/// Drops the crossfade blend and switches to the incoming tree, which has been advancing in
+	/// step with the blend. The current time is left untouched.
 	/// </summary>
 	private void EndCrossfade()
 	{
+		if (_incomingTree is not null)
+		{
+			_currentTree = _incomingTree;
+			_incomingTree = null;
+		}
+
 		_fadeBlend = null;
 	}
 
