@@ -63,12 +63,10 @@ zero or negative duration is a hard cut, and passing the clip that is already pl
 nothing, so a state machine can call it every frame. `IsCrossfading` reports whether a blend is
 in progress.
 
-Internally a crossfade is a two-layer `AnimationBlendNode`: the outgoing tree fades out while the
-incoming tree fades in, and both keep their own time advancing. The incoming tree starts at time
-zero and the outgoing tree continues from where it was, so all timings are preserved. When the
-duration elapses the controller drops the blend and evaluates the incoming tree directly at the
-time it already reached, so the hand-off is seamless. `CurrentTree` reports the incoming tree
-throughout the blend.
+The incoming clip starts from its first frame while the outgoing clip keeps playing from where it
+was, so neither one jumps or restarts. The blend lasts exactly the duration you pass, after which
+the incoming clip continues uninterrupted from the time it already reached. `CurrentTree` reports
+the incoming clip for the whole blend.
 
 The outgoing clip keeps the flags it was playing with, so it keeps looping or reversing while the
 incoming clip starts under the flags you pass:
@@ -128,38 +126,79 @@ This is the same work the controller does. It is useful when you need blending, 
 
 ### How do I blend or layer clips?
 
-Build an animation tree. A tree is evaluated on demand at a time; the controller just advances
-time and asks the tree for a pose. There are two node kinds:
+Blending uses an animation tree. A tree is evaluated on demand at a time; the controller only
+advances time and asks the tree for a pose. There are two node kinds:
 
 - `AnimationClipNode` wraps one `AnimationClip` — the leaf.
 - `AnimationBlendNode` holds a list of `AnimationBlendLayer` values and combines them — the branch.
 
-Each layer pairs a node with a `Weight`, a `TimeOffset`, an optional bone filter (no filter means
-every bone the node animates) and `Flags`. Because a layer holds a node rather than a clip, layers
-nest: a layer can wrap another blend.
-
 ```csharp
 var blended = new AnimationBlendNode();
-blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(runClip))
-{
-    Flags = AnimationFlags.Loop
-});
-
-var aim = new AnimationBlendLayer(new AnimationClipNode(aimClip))
-{
-    Weight = 0.5f,
-    Flags = AnimationFlags.Loop
-};
-aim.AddToBoneFilter(upperBodyBone);
-blended.Layers.Add(aim);
+blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(runClip)) { Weight = 0.5f });
+blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(walkClip)) { Weight = 0.5f });
 
 animation.Play(blended);
 ```
 
-Evaluation walks the layers in order and blends their poses per bone: a layer contributes when its
-`Weight` is above zero and its bone filter allows the bone, and the poses are averaged by weight
-(translation and scale interpolate linearly, rotation uses slerp). Nothing is baked or cached, so
-changing a weight or filter takes effect on the next evaluation.
+Each layer defaults to `Weight` 1, so two layers blend evenly. Here they are set to 0.5 each to
+show the property. Poses for the same bone are averaged by `Weight`: translation and scale
+interpolate linearly, rotation uses spherical interpolation. A layer with `Weight` 0 contributes
+nothing, so weight is the simplest way to fade one animation in and out.
+
+#### How do I blend only part of the body?
+
+A layer can restrict itself to a set of bones. This is how you play an upper-body animation over a
+lower-body one, such as aiming or swinging a weapon while the legs keep running. Give each layer a
+bone filter so they target different bones instead of averaging over the same ones:
+
+```csharp
+var lower = new AnimationBlendLayer(new AnimationClipNode(runClip)) { Flags = AnimationFlags.Loop };
+lower.AddToBoneFilter(hipsBone);
+lower.AddToBoneFilter(leftLegBone);
+lower.AddToBoneFilter(rightLegBone);
+
+var upper = new AnimationBlendLayer(new AnimationClipNode(slashClip));
+upper.AddToBoneFilter(spineBone);
+upper.AddToBoneFilter(leftArmBone);
+upper.AddToBoneFilter(rightArmBone);
+
+var blended = new AnimationBlendNode();
+blended.Layers.Add(lower);
+blended.Layers.Add(upper);
+animation.Play(blended);
+```
+
+A layer without a filter affects every bone its node animates. `HasBoneFilter` tells you whether a
+filter is set, `IsInBoneFilter(boneIndex)` tests one bone, and `ClearBoneFilter()` removes the
+filter again. There is no way to remove a single bone; clear the filter and add the bones you want
+back.
+
+#### How do I shift, loop or reverse a layer?
+
+`TimeOffset` moves a layer along the blended timeline, and `Flags` control how its time maps onto
+its node. This lets a short cycle keep running under a longer one, or a layer play backwards:
+
+```csharp
+var run = new AnimationBlendLayer(new AnimationClipNode(runClip))
+{
+    Flags = AnimationFlags.Loop        // repeat the short cycle for the whole blend
+};
+
+var slash = new AnimationBlendLayer(new AnimationClipNode(slashClip))
+{
+    TimeOffset = TimeSpan.FromMilliseconds(150)   // start the swing a little later
+};
+
+var sheath = new AnimationBlendLayer(new AnimationClipNode(drawClip))
+{
+    Flags = AnimationFlags.PlayBackwards           // play the draw in reverse
+};
+```
+
+Evaluation walks the layers in order and is stateless, so a weight, offset, flag or filter change
+takes effect on the next frame without any refresh call. Because a layer holds a node rather than a
+clip, layers nest: a layer can wrap another `AnimationBlendNode` to blend groups first and blend the
+results afterwards.
 
 ## Animation data
 
@@ -215,23 +254,8 @@ any listener:
 | `IsInBoneFilter(int boneIndex)` | Whether the filter allows the bone. Throws when `HasBoneFilter` is false. |
 | `ClearBoneFilter()` | Removes the filter, so the layer affects every bone again. |
 
-There is no way to remove a single bone from a filter; use `ClearBoneFilter` and add the bones you
-want back.
-
-Every layer property feeds evaluation:
-
-- `Duration` is the latest time any layer reaches: the largest `TimeOffset + Node.Duration`.
-- A layer contributes to a bone when it has no bone filter (or the filter allows the bone) and its
-  `Weight` is above zero. Poses for the same bone are averaged by `Weight` (translation and scale
-  linearly, rotation with slerp).
-- `TimeOffset` places a layer on the blended timeline; before its offset the layer holds its
-  first pose, which also means an offset layer has zero influence until its start.
-- `Flags` map the blended time onto the layer's node: `PlayBackwards` reverses the layer, and
-  `Loop` wraps it instead of clamping at the ends, so a short cycle can sit under a longer layer
-  (for example a run cycle under a longer slash).
-
-Evaluation is stateless and runs every frame, so a weight fade or a filter change is picked up
-immediately; there is nothing to invalidate.
+`AnimationBlendNode.Duration` is the latest time any layer reaches: the largest
+`TimeOffset + Node.Duration`.
 
 ### AnimationChannelKeyframe
 
