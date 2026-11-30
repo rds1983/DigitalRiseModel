@@ -19,12 +19,6 @@ To update an existing install to the latest published version:
 dotnet tool update --global drm-viewer
 ```
 
-To run it from source instead:
-
-```bash
-dotnet run --project DigitalRiseModel.Viewer -- "path/to/model.glb"
-```
-
 The viewer loads assets through `AssetManager.LoadDrModel`, so external buffers and textures resolve relative to the model file.
 
 ## Command-line options
