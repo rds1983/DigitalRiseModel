@@ -18,7 +18,7 @@ Features:
 
 ## Documentation
 
-Full documentation, including API reference, is published at **https://rds1983.github.io/DigitalRiseModel2/**.
+Full documentation, including API reference, is published at **https://rds1983.github.io/DigitalRiseModel/**.
 
 ## Code Metrics
 
