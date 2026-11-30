@@ -24,13 +24,13 @@ Full documentation, including API reference, is published at **https://rds1983.g
 
 | Area | Files | Lines | Code | Size |
 | --- | ---: | ---: | ---: | ---: |
-| Library | 35 | 5,531 | 3,672 | 155.3 KB |
-| Unit tests | 17 | 3,245 | 2,640 | 87.6 KB |
-| Viewer | 18 | 2,774 | 2,262 | 75.5 KB |
-| Samples | 11 | 1,421 | 1,124 | 35.0 KB |
-| **Total** | **81** | **12,971** | **9,698** | **353.5 KB** |
+| Library | 42 | 6,830 | 4,318 | 194.1 KB |
+| Unit tests | 21 | 5,095 | 4,040 | 141.5 KB |
+| Viewer | 20 | 3,260 | 2,604 | 87.0 KB |
+| Samples | 17 | 2,871 | 1,925 | 78.1 KB |
+| **Total** | **100** | **18,056** | **12,887** | **500.7 KB** |
 
-22 public types, 222 tests.
+27 public types, 375 tests.
 
 ## License
 
