@@ -65,6 +65,15 @@ Instructions for AI agents working in this repository.
 - `Samples/Shared/CommandLineOptions.cs` and `ScreenshotWriter.cs` are link-included. `--screenshot`, `--frame`, `--yaw`, `--pitch`, `--distance` and `--help` exist for automated capture and stay undocumented publicly.
 - Regenerate doc screenshots with the samples, e.g.
   `dotnet run --project Samples/Character -- --screenshot docfx/articles/images/samples-character.png --frame 12`
+- The viewer captures use the Character sample's models so the images stay reproducible:
+  `dotnet run --project DigitalRiseModel.Viewer -- Samples/Character/Content/sword.gltf --screenshot docfx/articles/images/viewer-shaded.png`,
+  the same with `--debug-view normal` for `viewer-normal-debug.png`, and
+  `Samples/Character/Content/mixamo.gltf` for `viewer-animation.png`.
+- `viewer-shaded.png` and `viewer-normal-debug.png` use Khronos `BoomBox.glb` instead, because
+  it is the only capture that exercises normal, metallic-roughness and occlusion maps; the
+  sample models carry base color only. BoomBox is CC0-1.0 and too large to vendor, so capture it
+  from a checkout of `glTF-Sample-Assets`, e.g.
+  `dotnet run --project DigitalRiseModel.Viewer -- <glTF-Sample-Assets>/Models/BoomBox/glTF-Binary/BoomBox.glb --screenshot docfx/articles/images/viewer-shaded.png`
 
 ## Tests
 

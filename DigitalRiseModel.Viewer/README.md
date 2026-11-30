@@ -13,6 +13,12 @@ channels.
 dotnet tool install --global drm-viewer
 ```
 
+To update an existing install to the latest published version:
+
+```bash
+dotnet tool update --global drm-viewer
+```
+
 ## Run
 
 ```bash
@@ -26,6 +32,7 @@ Command-line options:
 - `--no-tonemap` — skip the ACES tone-mapping curve and output the raw linear HDR values.
 - `--fxaa` / `--no-fxaa` — enable or disable FXAA (enabled by default).
 - `--screenshot <file>` — render a few frames, save a PNG and exit.
+- `--help`, `-h` — print the usage summary and exit.
 
 ## License
 

@@ -2,13 +2,21 @@
 
 `DigitalRiseModel.Viewer` is a small MonoGame window viewer for glTF and GLB models. Its executable is `drm-viewer`, and it is also packaged as the `drm-viewer` .NET tool.
 
-![The viewer showing a shaded model with the controls, stats and graphics panels](images/viewer-shaded.png)
+![The viewer showing a shaded PBR model with the controls, stats and graphics panels](images/viewer-shaded.png)
 
 ## Install and run
 
 ```bash
 dotnet tool install --global drm-viewer
 drm-viewer "path/to/model.glb"
+```
+
+The first non-option argument is the model to open; exactly one model path is accepted.
+
+To update an existing install to the latest published version:
+
+```bash
+dotnet tool update --global drm-viewer
 ```
 
 To run it from source instead:
@@ -26,6 +34,7 @@ The viewer loads assets through `AssetManager.LoadDrModel`, so external buffers 
 - `--no-tonemap` — skip the ACES tone-mapping curve and output the raw linear HDR values.
 - `--fxaa` / `--no-fxaa` — enable or disable FXAA (enabled by default).
 - `--screenshot <file>` — render a few frames, save a PNG and exit.
+- `--help`, `-h` — print the usage summary and exit.
 
 For example, to inspect the normals of a model:
 
