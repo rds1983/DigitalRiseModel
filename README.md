@@ -21,6 +21,10 @@ Features:
 - **Cached bounds** — per-part, per-mesh and per-instance bounding spheres.
 - **Viewer** — a PBR glTF viewer with IBL, HDR, ACES tone mapping and FXAA.
 
+## Installation
+
+https://www.nuget.org/packages/DigitalRiseModel.MonoGame/
+
 ## Documentation
 
 Full documentation, including API reference, is published at **https://rds1983.github.io/DigitalRiseModel/**.

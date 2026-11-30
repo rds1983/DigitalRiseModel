@@ -7,13 +7,14 @@
 ## Install and run
 
 ```bash
-dotnet run --project DigitalRiseModel.Viewer -- "path/to/model.glb"
+dotnet tool install --global drm-viewer
+drm-viewer "path/to/model.glb"
 ```
 
+To run it from source instead:
+
 ```bash
-dotnet pack DigitalRiseModel.Viewer -c Release -o artifacts
-dotnet tool install --global drm-viewer --add-source artifacts
-drm-viewer "path/to/model.glb"
+dotnet run --project DigitalRiseModel.Viewer -- "path/to/model.glb"
 ```
 
 The viewer loads assets through `AssetManager.LoadDrModel`, so external buffers and textures resolve relative to the model file.

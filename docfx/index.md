@@ -4,6 +4,10 @@ A data-only 3D model library for **MonoGame**, targeting **.NET 8** and **C# 12*
 
 DigitalRiseModel provides `Dr`-prefixed counterparts to the XNA Framework Graphics model classes. It stores bones, meshes, mesh parts, transforms and bounds, but it does not draw anything and does not own effects or rendering state.
 
+## Install
+
+https://www.nuget.org/packages/DigitalRiseModel.MonoGame/
+
 ## What the library does
 
 - Stores bones and their parent/child hierarchy.
