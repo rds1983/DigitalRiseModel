@@ -122,16 +122,11 @@ internal sealed class CharacterGame : Game
 	private static readonly TimeSpan SlashTransition = TimeSpan.FromMilliseconds(120);
 
 	/// <summary>
-	/// Roots of the lower body: the two leg chains. The hips are deliberately not included, because
-	/// the hips subtree also contains the spine and therefore the whole upper body. Everything else,
-	/// including the hips, is the upper body, which the action layers own so the legs keep driving
-	/// locomotion while the arms swing.
+	/// Bone whose subtree is the upper body: the spine, arms, hands and head. Everything outside it
+	/// is the hips and legs. Note that the hips themselves must not anchor this filter, because their
+	/// subtree also contains the spine and therefore the whole body.
 	/// </summary>
-	private static readonly string[] LowerBodyBoneNames =
-	[
-		"mixamorig:LeftUpLeg",
-		"mixamorig:RightUpLeg"
-	];
+	private const string UpperBodyBoneName = "mixamorig:Spine";
 
 	/// <summary>
 	/// Upward speed at takeoff. With the gravity below this gives an apex of about 1.75 m and an
@@ -180,10 +175,10 @@ internal sealed class CharacterGame : Game
 	/// <summary>Current weapon state; the sword is sheathed on the back by default.</summary>
 	private WeaponState _weaponState = WeaponState.Sheathed;
 
-	/// <summary>Draw, sheath and slash blends, each over the run and idle bases.</summary>
-	private ActionBlend? _drawBlend;
-	private ActionBlend? _sheathBlend;
-	private ActionBlend? _slashBlend;
+	/// <summary>Draw, sheath and slash blends, each over the run and idle bases. Assigned during load.</summary>
+	private ActionBlend _drawBlend = null!;
+	private ActionBlend _sheathBlend = null!;
+	private ActionBlend _slashBlend = null!;
 
 	/// <summary>The upper-body action currently layered over locomotion, if any.</summary>
 	private WeaponAction _action;
@@ -266,15 +261,16 @@ internal sealed class CharacterGame : Game
 	/// <param name="model">The character model that provides the clips and bones.</param>
 	private void CreateActionBlends(DrModel model)
 	{
-		if (!model.Animations.TryGetValue(DrawGreatSwordClip, out AnimationClip? draw)
-			|| !model.Animations.TryGetValue(SlashGreatSwordClip, out AnimationClip? slash)
-			|| !model.Animations.TryGetValue(RunClip, out AnimationClip? run)
-			|| !model.Animations.TryGetValue(RunGreatSwordClip, out AnimationClip? runGreatSword))
-		{
-			return;
-		}
+		AnimationClip draw = model.Animations[DrawGreatSwordClip];
+		AnimationClip slash = model.Animations[SlashGreatSwordClip];
+		AnimationClip run = model.Animations[RunClip];
+		AnimationClip runGreatSword = model.Animations[RunGreatSwordClip];
 
-		(HashSet<int> lowerBody, HashSet<int> upperBody) = CreateBodyFilters(model);
+		// The spine subtree is exactly the upper body: spine, arms, hands and head. Everything
+		// outside it is the hips and legs, which keep running underneath the action.
+		HashSet<int> upperBody = model.CreateBoneFilter(UpperBodyBoneName)
+			?? throw new InvalidOperationException($"The model has no bone named '{UpperBodyBoneName}'.");
+		HashSet<int> lowerBody = model.CreateInverseBoneFilter(upperBody);
 
 		// Drawing starts sheathed, so its run blend uses the plain run clip; sheathing and the
 		// slash need the greatsword in hand, so they use the greatsword run clip.
@@ -330,32 +326,6 @@ internal sealed class CharacterGame : Game
 		blended.AddLayer(actionLayer);
 
 		return blended;
-	}
-
-	/// <summary>
-	/// Splits the rig into a lower-body filter (hips and legs) and the rest. The lower body is the
-	/// hips plus everything under them, so the legs keep driving locomotion while the action owns
-	/// the upper body.
-	/// </summary>
-	private static (HashSet<int> LowerBody, HashSet<int> UpperBody) CreateBodyFilters(DrModel model)
-	{
-		var lowerBody = new HashSet<int>();
-
-		foreach (string name in LowerBodyBoneNames)
-		{
-			if (model.CreateBoneFilter(name) is { } bones)
-			{
-				lowerBody.UnionWith(bones);
-			}
-		}
-
-		if (lowerBody.Count == 0)
-		{
-			// None of the expected bones exist: fall back to an empty filter rather than guessing.
-			return ([], []);
-		}
-
-		return (lowerBody, model.CreateInverseBoneFilter(lowerBody));
 	}
 
 	protected override void Update(GameTime gameTime)
@@ -612,12 +582,7 @@ internal sealed class CharacterGame : Game
 			return;
 		}
 
-		ActionBlend? blend = GetBlend(action);
-
-		if (blend is null)
-		{
-			return;
-		}
+		ActionBlend blend = GetBlend(action);
 
 		_action = action;
 		_actionElapsed = TimeSpan.Zero;
@@ -653,14 +618,12 @@ internal sealed class CharacterGame : Game
 	/// <param name="moving">Whether the character is moving.</param>
 	private void PlayAction(bool moving)
 	{
-		ActionBlend? blend = GetBlend(_action);
-
-		if (blend is null || _animation is null)
+		if (_animation is null)
 		{
 			return;
 		}
 
-		AnimationTreeNode target = blend.For(moving);
+		AnimationTreeNode target = GetBlend(_action).For(moving);
 
 		// PendingTree, not CurrentTree: during a crossfade CurrentTree is the blend node, so
 		// comparing against it would restart the blend every frame.
@@ -674,17 +637,20 @@ internal sealed class CharacterGame : Game
 	}
 
 	/// <summary>
-	/// Gets the blend for a specific action, or <see langword="null"/> when that action has no
-	/// clips in the model.
+	/// Gets the blend for a specific action. Every action has a blend after load.
 	/// </summary>
-	private ActionBlend? GetBlend(WeaponAction action)
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="action"/> is not a weapon action.</exception>
+	private ActionBlend GetBlend(WeaponAction action)
 	{
 		return action switch
 		{
 			WeaponAction.Drawing => _drawBlend,
 			WeaponAction.Sheathing => _sheathBlend,
 			WeaponAction.Slashing => _slashBlend,
-			_ => null
+			_ => throw new ArgumentOutOfRangeException(
+				nameof(action),
+				action,
+				"There is no layered blend for this action.")
 		};
 	}
 

@@ -82,7 +82,11 @@ internal sealed class Scene : IDisposable
 
 		_spineIndex = RequireBoneIndex(characterModel, SwordBoneName);
 		_handIndex = RequireBoneIndex(characterModel, SwordHandBoneName);
-		_swordNodeTransform = GetMeshLocalTransform(swordModel);
+
+		// The sword is a single-node model; its authored orientation lives on that node's bone.
+		DrModelBone swordBone = swordModel.Meshes[0].ParentBone
+			?? throw new InvalidOperationException("The sword model has no mesh with a parent bone.");
+		_swordNodeTransform = swordBone.Transform;
 
 		// The field is a wireframe grid so the ground reads as an outline without hiding the
 		// character behind a solid plane.
@@ -184,24 +188,6 @@ internal sealed class Scene : IDisposable
 		Matrix bonePose = Instance.AbsoluteBoneTransforms[boneIndex];
 
 		return _swordNodeTransform * mount * bonePose;
-	}
-
-	/// <summary>
-	/// Gets the local transform of a single-node model, so its authored orientation is preserved.
-	/// </summary>
-	private static Matrix GetMeshLocalTransform(DrModel model)
-	{
-		foreach (DrModelMesh mesh in model.Meshes)
-		{
-			DrModelBone? bone = mesh.ParentBone;
-
-			if (bone is not null)
-			{
-				return bone.Transform;
-			}
-		}
-
-		return Matrix.Identity;
 	}
 
 	/// <summary>
