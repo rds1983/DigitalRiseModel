@@ -32,5 +32,25 @@ public enum ModelLoadFlags
 	/// <summary>
 	/// Add a zero-valued <c>TEXCOORD_1</c> attribute to mesh parts that do not have one.
 	/// </summary>
-	EnsureUV1 = 8
+	EnsureUV1 = 8,
+
+	/// <summary>
+	/// Do not load textures whose image is an external file referenced by URI. Materials that use
+	/// such images keep a <see cref="DrTextureInfo"/> with a null
+	/// <see cref="DrTextureInfo.Texture"/>.
+	/// </summary>
+	IgnoreExternalTextures = 16,
+
+	/// <summary>
+	/// Do not decode textures whose image is embedded in the model, either in a buffer view
+	/// (<c>.glb</c>) or a <c>data:</c> URI. Materials that use such images keep a
+	/// <see cref="DrTextureInfo"/> with a null <see cref="DrTextureInfo.Texture"/>.
+	/// </summary>
+	IgnoreEmbeddedTextures = 32,
+
+	/// <summary>
+	/// Do not load any textures. Equivalent to
+	/// <see cref="IgnoreExternalTextures"/> | <see cref="IgnoreEmbeddedTextures"/>.
+	/// </summary>
+	IgnoreTextures = IgnoreExternalTextures | IgnoreEmbeddedTextures
 }

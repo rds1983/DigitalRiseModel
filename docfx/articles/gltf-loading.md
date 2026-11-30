@@ -66,6 +66,12 @@ This fills `DrModelMeshPart.SourceIndices` and `DrModelMeshPart.SourceVertices`;
 
 `ModelLoadFlags.EnsureUVs` adds a zero-valued `TEXCOORD_0` attribute to parts that do not have one, so a UV channel is always available. `ModelLoadFlags.EnsureUV1` does the same for `TEXCOORD_1`.
 
+Texture loading can be skipped. `ModelLoadFlags.IgnoreExternalTextures` skips images that are
+external files; `ModelLoadFlags.IgnoreEmbeddedTextures` skips images embedded in the model (buffer
+views in a `.glb`, or `data:` URIs); `ModelLoadFlags.IgnoreTextures` is both together. A skipped
+texture leaves `DrTextureInfo.Texture` as `null` while the rest of the material still loads, which
+is useful for inspecting geometry or running on machines where the texture files are missing.
+
 ## What is loaded
 
 - `.gltf` and `.glb` files.

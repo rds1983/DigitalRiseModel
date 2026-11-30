@@ -95,10 +95,11 @@ internal static partial class GltfLoader
 			}
 
 			GltfImage image = images[imageIndex];
+			bool external = IsExternalImage(image.Uri);
+
 			Texture2D result;
 
-			if (!string.IsNullOrEmpty(image.Uri)
-				&& !image.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+			if (external)
 			{
 				result = assetManager.LoadTexture2D(
 					graphicsDevice,
@@ -155,6 +156,52 @@ internal static partial class GltfLoader
 		Func<int, byte[]> bufferProvider,
 		Func<int, Texture2D?>? textureProvider)
 	{
+		return LoadCore(
+			graphicsDevice,
+			document,
+			sceneIndex,
+			flags,
+			bufferProvider,
+			CreateTextureFilter(document, textureProvider, flags),
+			out _);
+	}
+
+	/// <summary>
+	/// Data-only load used by tests: applies the same texture filter as the GPU path, so a stub
+	/// provider can observe which textures the flags let through, and returns the converted
+	/// materials.
+	/// </summary>
+	internal static DrModel LoadDataOnly(
+		string path,
+		out DrMaterial[] materials,
+		int? sceneIndex = null,
+		ModelLoadFlags flags = ModelLoadFlags.None,
+		Func<int, Texture2D?>? textureProvider = null)
+	{
+		ArgumentNullException.ThrowIfNull(path);
+
+		GltfDocument document = Interface.LoadModel(path)
+			?? throw new InvalidDataException("The glTF loader returned no document.");
+
+		return LoadCore(
+			null,
+			document,
+			sceneIndex,
+			flags,
+			index => document.LoadBinaryBuffer(index, path),
+			CreateTextureFilter(document, textureProvider, flags),
+			out materials);
+	}
+
+	private static DrModel LoadCore(
+		GraphicsDevice? graphicsDevice,
+		GltfDocument document,
+		int? sceneIndex,
+		ModelLoadFlags flags,
+		Func<int, byte[]> bufferProvider,
+		Func<int, Texture2D?>? textureProvider,
+		out DrMaterial[] materials)
+	{
 		GltfNode[] nodes = document.Nodes ?? [];
 		var nodeBones = new DrModelBone?[nodes.Length];
 		var nodeGlobalTransforms = new Dictionary<int, Matrix>();
@@ -206,7 +253,7 @@ internal static partial class GltfLoader
 		}
 
 		DrTextureSampler?[] textureSamplers = ConvertTextureSamplers(document);
-		DrMaterial[] materials = ConvertMaterials(
+		materials = ConvertMaterials(
 			document,
 			textureProvider,
 			textureSamplers);
@@ -1586,6 +1633,83 @@ internal static partial class GltfLoader
 		}
 
 		return null;
+	}
+
+	/// <summary>
+	/// Wraps the texture provider so that textures the load flags say to skip are not requested,
+	/// leaving their <see cref="DrTextureInfo.Texture"/> null. This is the single place the
+	/// texture ignore flags take effect, shared by every load entry point.
+	/// </summary>
+	private static Func<int, Texture2D?>? CreateTextureFilter(
+		GltfDocument document,
+		Func<int, Texture2D?>? textureProvider,
+		ModelLoadFlags flags)
+	{
+		if (textureProvider is null
+			|| (flags & ModelLoadFlags.IgnoreTextures) == 0)
+		{
+			return textureProvider;
+		}
+
+		GltfTexture[] textures = document.Textures ?? [];
+		GltfImage[] images = document.Images ?? [];
+
+		return textureIndex =>
+		{
+			if (ShouldIgnoreTextureAtIndex(textures, images, textureIndex, flags))
+			{
+				return null;
+			}
+
+			return textureProvider(textureIndex);
+		};
+	}
+
+	/// <summary>
+	/// Gets whether the texture at <paramref name="textureIndex"/> should be skipped for the given
+	/// flags. Textures without a source image are never skipped (their texture is already null),
+	/// and an out-of-range index is left for the real provider to report.
+	/// </summary>
+	private static bool ShouldIgnoreTextureAtIndex(
+		GltfTexture[] textures,
+		GltfImage[] images,
+		int textureIndex,
+		ModelLoadFlags flags)
+	{
+		if ((uint)textureIndex >= (uint)textures.Length)
+		{
+			return false;
+		}
+
+		if (textures[textureIndex].Source is not int imageIndex
+			|| (uint)imageIndex >= (uint)images.Length)
+		{
+			return false;
+		}
+
+		return ShouldIgnoreTexture(IsExternalImage(images[imageIndex].Uri), flags);
+	}
+
+	/// <summary>
+	/// Gets whether a glTF image URI refers to an external file. A <c>data:</c> URI or an empty
+	/// URI (a buffer-view image) is embedded in the model instead.
+	/// </summary>
+	internal static bool IsExternalImage(string? uri)
+	{
+		return !string.IsNullOrEmpty(uri)
+			&& !uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
+	}
+
+	/// <summary>
+	/// Gets whether the load flags say to skip a texture with the given origin. A texture is
+	/// ignored when it is external and <see cref="ModelLoadFlags.IgnoreExternalTextures"/> is set,
+	/// or when it is embedded and <see cref="ModelLoadFlags.IgnoreEmbeddedTextures"/> is set.
+	/// </summary>
+	internal static bool ShouldIgnoreTexture(bool external, ModelLoadFlags flags)
+	{
+		return external
+			? flags.HasFlag(ModelLoadFlags.IgnoreExternalTextures)
+			: flags.HasFlag(ModelLoadFlags.IgnoreEmbeddedTextures);
 	}
 
 	internal static BufferUsage GetBufferUsage(ModelLoadFlags flags)
