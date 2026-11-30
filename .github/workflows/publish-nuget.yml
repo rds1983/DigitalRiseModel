@@ -2,11 +2,6 @@ name: Publish to NuGet
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Package version, for example 1.2.3 or 1.2.3-beta.1"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -37,7 +32,7 @@ jobs:
         run: dotnet restore DigitalRiseModel.MonoGame.sln
 
       - name: Build
-        run: dotnet build DigitalRiseModel.MonoGame.sln -c Release --no-restore -p:Version=${{ inputs.version }}
+        run: dotnet build DigitalRiseModel.MonoGame.sln -c Release --no-restore
 
       - name: Test
         run: dotnet test DigitalRiseModel.MonoGame.sln -c Release --no-build --verbosity normal
@@ -47,7 +42,6 @@ jobs:
           dotnet pack DigitalRiseModel/DigitalRiseModel.MonoGame.csproj
           -c Release
           --no-build
-          -p:Version=${{ inputs.version }}
           -o artifacts
 
       - name: Pack viewer tool
@@ -55,12 +49,13 @@ jobs:
           dotnet pack DigitalRiseModel.Viewer/DigitalRiseModel.Viewer.csproj
           -c Release
           --no-build
-          -p:Version=${{ inputs.version }}
           -o artifacts
 
       - name: Push to NuGet
         run: >-
-          dotnet nuget push "artifacts/*.nupkg"
+          dotnet nuget push
+          "artifacts/DigitalRiseModel.MonoGame.*.nupkg"
+          "artifacts/drm-viewer.*.nupkg"
           --api-key ${{ secrets.NUGET_API_KEY }}
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate

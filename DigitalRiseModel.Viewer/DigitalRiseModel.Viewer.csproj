@@ -12,7 +12,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>drm-viewer</ToolCommandName>
-    <PackageId>DigitalRiseModel.Viewer</PackageId>
+    <PackageId>drm-viewer</PackageId>
     <Description>MonoGame glTF viewer for the DigitalRiseModel library.</Description>
   </PropertyGroup>
 

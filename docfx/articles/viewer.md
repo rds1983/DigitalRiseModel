@@ -12,7 +12,7 @@ dotnet run --project DigitalRiseModel.Viewer -- "path/to/model.glb"
 
 ```bash
 dotnet pack DigitalRiseModel.Viewer -c Release -o artifacts
-dotnet tool install --global DigitalRiseModel.Viewer --add-source artifacts
+dotnet tool install --global drm-viewer --add-source artifacts
 drm-viewer "path/to/model.glb"
 ```
 
