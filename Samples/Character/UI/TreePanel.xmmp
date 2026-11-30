@@ -1,0 +1,7 @@
+<Project>
+  <Project.ExportOptions Namespace="Character.UI" Class="TreePanel" OutputPath="Samples/Character/UI" FieldsVisibility="Private" />
+  <VerticalStackPanel Spacing="4" Padding="8" Background="Black" Width="320">
+    <Label Text="Animation tree" TextColor="White" />
+    <Label Id="_emptyLabel" Text="No animation tree is playing" TextColor="White" />
+  </VerticalStackPanel>
+</Project>

@@ -254,6 +254,54 @@ public sealed class AnimationBlendLayerTests
 		Assert.Equal(0f, layer.MapTime(TimeSpan.FromSeconds(2f)).TotalSeconds, 0.0001f);
 	}
 
+	[Fact]
+	public void Name_DefaultsToNodeName()
+	{
+		var layer = new AnimationBlendLayer(CreateClip("Run"));
+
+		Assert.Equal("Run", layer.Name);
+	}
+
+	[Fact]
+	public void Name_CanBeOverridden()
+	{
+		var layer = new AnimationBlendLayer(CreateClip("Run")) { Name = "Locomotion" };
+
+		Assert.Equal("Locomotion", layer.Name);
+	}
+
+	[Fact]
+	public void Name_SettingToEmptyFallsBackToNodeName()
+	{
+		var layer = new AnimationBlendLayer(CreateClip("Run")) { Name = "Custom" };
+
+		layer.Name = string.Empty;
+
+		Assert.Equal("Run", layer.Name);
+	}
+
+	[Fact]
+	public void Name_SettingToNullFallsBackToNodeName()
+	{
+		var layer = new AnimationBlendLayer(CreateClip("Run")) { Name = "Custom" };
+
+		layer.Name = null!;
+
+		Assert.Equal("Run", layer.Name);
+	}
+
+	[Fact]
+	public void Name_ChangeRaisesPropertyChanged()
+	{
+		var layer = new AnimationBlendLayer(CreateClip("Run"));
+		string? changed = null;
+		layer.PropertyChanged += (_, e) => changed = e.PropertyName;
+
+		layer.Name = "Custom";
+
+		Assert.Equal(nameof(AnimationBlendLayer.Name), changed);
+	}
+
 	private static AnimationTreeNode CreateNode()
 	{
 		return new AnimationClipNode(CreateClip());

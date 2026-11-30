@@ -24,6 +24,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	private TimeSpan _timeOffset;
 	private HashSet<int>? _boneFilter;
 	private AnimationFlags _flags;
+	private string _name = string.Empty;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="AnimationBlendLayer"/> class.
@@ -35,6 +36,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 		ArgumentNullException.ThrowIfNull(node);
 
 		Node = node;
+		_name = node.Name;
 	}
 
 	/// <summary>
@@ -56,6 +58,28 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	/// Gets the node this layer evaluates.
 	/// </summary>
 	public AnimationTreeNode Node { get; }
+
+	/// <summary>
+	/// Gets or sets the layer's name. Defaults to the node's name, so a layer over a clip reads
+	/// as that clip; set it to distinguish layers over the same node. Empty names are reported as
+	/// the node's name.
+	/// </summary>
+	public string Name
+	{
+		get => _name.Length == 0 ? Node.Name : _name;
+		set
+		{
+			string name = value ?? string.Empty;
+
+			if (_name == name)
+			{
+				return;
+			}
+
+			_name = name;
+			OnPropertyChanged(nameof(Name));
+		}
+	}
 
 	/// <summary>
 	/// Gets or sets how much this layer contributes to the blended pose. Must be non-negative;
@@ -177,35 +201,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	/// <returns>The time to evaluate the layer's node at.</returns>
 	public TimeSpan MapTime(TimeSpan time)
 	{
-		double duration = Node.Duration;
-
-		if (duration <= 0.0)
-		{
-			return TimeSpan.Zero;
-		}
-
-		double seconds = time.TotalSeconds - TimeOffset.TotalSeconds;
-
-		if ((Flags & AnimationFlags.PlayBackwards) != 0)
-		{
-			seconds = duration - seconds;
-		}
-
-		if ((Flags & AnimationFlags.Loop) != 0)
-		{
-			seconds %= duration;
-
-			if (seconds < 0.0)
-			{
-				seconds += duration;
-			}
-		}
-		else
-		{
-			seconds = Math.Clamp(seconds, 0.0, duration);
-		}
-
-		return TimeSpan.FromSeconds(seconds);
+		return AnimationTimeMap.Map(time, Node.Duration, TimeOffset, Flags);
 	}
 
 	private void OnPropertyChanged(string propertyName)

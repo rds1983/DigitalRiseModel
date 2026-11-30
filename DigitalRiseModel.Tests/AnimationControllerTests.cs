@@ -693,7 +693,7 @@ public sealed class AnimationControllerTests
 		controller.Play(blended);
 
 		Assert.Same(blended, controller.CurrentTree);
-		Assert.Equal("ChildOnly", controller.CurrentTree!.Name);
+		Assert.Equal("ChildOnly + Move", controller.CurrentTree!.Name);
 		Assert.Equal(1f, controller.CurrentTree!.Duration);
 
 		// Both clips animate different bones, so playing the blend applies both poses.
@@ -907,6 +907,37 @@ public sealed class AnimationControllerTests
 
 		Assert.False(controller.IsCrossfading);
 		Assert.Equal(TimeSpan.FromMilliseconds(500), controller.Time);
+	}
+
+	[Fact]
+	public void PendingTree_IsTheIncomingTree_DuringAndAfterCrossfade()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		var incoming = new AnimationClipNode(instance.Model.Animations["Other"]);
+		controller.Play("Move");
+
+		controller.Crossfade(incoming, TimeSpan.FromMilliseconds(200));
+
+		// CurrentTree is the blend node during the fade, but PendingTree already reports the
+		// tree playback will settle on.
+		Assert.IsType<AnimationBlendNode>(controller.CurrentTree);
+		Assert.Same(incoming, controller.PendingTree);
+
+		controller.Update(TimeSpan.FromMilliseconds(300));
+
+		Assert.False(controller.IsCrossfading);
+		Assert.Same(incoming, controller.CurrentTree);
+		Assert.Same(incoming, controller.PendingTree);
+	}
+
+	[Fact]
+	public void PendingTree_IsCurrentTree_WhenNotCrossfading()
+	{
+		var controller = new AnimationController(CreateInstance());
+		controller.Play("Move");
+
+		Assert.Same(controller.CurrentTree, controller.PendingTree);
 	}
 
 	private static DrModelInstance CreateInstance(

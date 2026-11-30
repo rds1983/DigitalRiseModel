@@ -54,49 +54,50 @@ internal sealed class CharacterGame : Game
 		Slashing
 	}
 
-	/// <summary>One layered action: the same action over each locomotion base.</summary>
+	/// <summary>
+	/// One action, in the two forms it plays: layered over the run cycle while moving, or the
+	/// action clip alone while standing still.
+	/// </summary>
 	private sealed class ActionBlend
 	{
 		private readonly AnimationBlendLayer _runAction;
-		private readonly AnimationBlendLayer _idleAction;
+		private readonly AnimationClipNode _idleClip;
 
 		public ActionBlend(
 			AnimationBlendNode overRun,
-			AnimationBlendNode overIdle,
-			AnimationBlendLayer runAction,
-			AnimationBlendLayer idleAction,
-			TimeSpan duration)
+			AnimationClipNode idleClip,
+			AnimationBlendLayer runAction)
 		{
 			OverRun = overRun;
-			OverIdle = overIdle;
+			_idleClip = idleClip;
 			_runAction = runAction;
-			_idleAction = idleAction;
-			Duration = duration;
+			Duration = TimeSpan.FromSeconds(idleClip.Clip.Duration);
 		}
 
-		/// <summary>Gets the action over the run cycle.</summary>
+		/// <summary>Gets the action layered over the run cycle.</summary>
 		public AnimationBlendNode OverRun { get; }
 
-		/// <summary>Gets the action over the greatsword idle.</summary>
-		public AnimationBlendNode OverIdle { get; }
+		/// <summary>Gets the action alone while standing still.</summary>
+		public AnimationClipNode IdleClip => _idleClip;
 
 		/// <summary>Gets the action's own length, which can be shorter than a looping base.</summary>
 		public TimeSpan Duration { get; }
 
-		/// <summary>Gets the blend that matches whether the character is moving.</summary>
-		public AnimationBlendNode For(bool moving)
+		/// <summary>Gets the tree that matches whether the character is moving.</summary>
+		public AnimationTreeNode For(bool moving)
 		{
-			return moving ? OverRun : OverIdle;
+			return moving ? OverRun : _idleClip;
 		}
 
 		/// <summary>
 		/// Returns this action with its clip played backwards, which turns the draw into the
-		/// sheath. Both the run and idle variants are flipped.
+		/// sheath. Both forms are flipped, so switching between running and standing mid-action
+		/// does not change its direction.
 		/// </summary>
 		public ActionBlend WithReversedAction()
 		{
 			_runAction.Flags = AnimationFlags.PlayBackwards;
-			_idleAction.Flags = AnimationFlags.PlayBackwards;
+			_idleClip.Flags = AnimationFlags.PlayBackwards;
 			return this;
 		}
 	}
@@ -161,6 +162,7 @@ internal sealed class CharacterGame : Game
 	private MouseState _previousMouse;
 	private string _currentClip = string.Empty;
 	private StatsPanel? _statsPanel;
+	private TreePanel? _treePanel;
 	private ControlsPanel? _controlsPanel;
 	private long _lastFrameTimestamp;
 	private double _smoothedFrameTimeMs;
@@ -261,11 +263,11 @@ internal sealed class CharacterGame : Game
 	}
 
 	/// <summary>
-	/// Builds the layered action clips for drawing, sheathing and slashing. Each of those clips
-	/// animates the whole body, so it becomes the upper-body layer while the run or greatsword
-	/// idle loops underneath it as the lower-body layer. That lets the character draw, sheathe or
-	/// slash while running, and start or stop moving mid-action without interrupting it. The
-	/// controller re-seeks the blended time to switch bases without restarting the action.
+	/// Builds the draw, sheath and slash actions. Each of those clips animates the whole body, so
+	/// while running it becomes the upper-body layer with the run clip underneath it as the lower
+	/// body; while standing still the action clip plays on its own, because it already poses the
+	/// whole body from a standstill. That lets the character act while running, start or stop
+	/// moving mid-action without interrupting it, and settle back to idle.
 	/// </summary>
 	/// <param name="model">The character model that provides the clips and bones.</param>
 	private void CreateActionBlends(DrModel model)
@@ -273,9 +275,7 @@ internal sealed class CharacterGame : Game
 		if (!model.Animations.TryGetValue(DrawGreatSwordClip, out AnimationClip? draw)
 			|| !model.Animations.TryGetValue(SlashGreatSwordClip, out AnimationClip? slash)
 			|| !model.Animations.TryGetValue(RunClip, out AnimationClip? run)
-			|| !model.Animations.TryGetValue(IdleClip, out AnimationClip? idle)
-			|| !model.Animations.TryGetValue(RunGreatSwordClip, out AnimationClip? runGreatSword)
-			|| !model.Animations.TryGetValue(IdleGreatSwordClip, out AnimationClip? idleGreatSword))
+			|| !model.Animations.TryGetValue(RunGreatSwordClip, out AnimationClip? runGreatSword))
 		{
 			return;
 		}
@@ -283,31 +283,34 @@ internal sealed class CharacterGame : Game
 		HashSet<int> lowerBody = GetLowerBodyBones(model);
 		HashSet<int> upperBody = GetUpperBodyBones(model, lowerBody);
 
-		// Drawing starts sheathed, so it layers over the plain run and idle clips; sheathing runs
-		// the other way, and the slash needs the greatsword in hand, so both layer over the
-		// greatsword locomotion clips.
-		_drawBlend = CreateActionBlend(draw, run, idle, lowerBody, upperBody);
-		_sheathBlend = CreateActionBlend(draw, runGreatSword, idleGreatSword, lowerBody, upperBody)
+		// Drawing starts sheathed, so its run blend uses the plain run clip; sheathing and the
+		// slash need the greatsword in hand, so they use the greatsword run clip.
+		_drawBlend = CreateActionBlend(draw, run, lowerBody, upperBody);
+		_sheathBlend = CreateActionBlend(draw, runGreatSword, lowerBody, upperBody)
 			.WithReversedAction();
-		_slashBlend = CreateActionBlend(slash, runGreatSword, idleGreatSword, lowerBody, upperBody);
+		_slashBlend = CreateActionBlend(slash, runGreatSword, lowerBody, upperBody);
 	}
 
 	/// <summary>
-	/// Creates one layered action: <paramref name="actionClip"/> owns the upper body and each of
-	/// <paramref name="runBase"/> and <paramref name="idleBase"/> owns the lower body in its blend.
+	/// Creates one action: while moving it layers the action over <paramref name="runBase"/>
+	/// (the action owns the upper body, the base the lower body); while standing still it plays
+	/// <paramref name="actionClip"/> alone.
 	/// </summary>
+	/// <param name="actionClip">The action's clip.</param>
+	/// <param name="runBase">The run clip used as the lower body while moving.</param>
+	/// <param name="lowerBody">The bones the base clip owns.</param>
+	/// <param name="upperBody">The bones the action clip owns.</param>
 	private static ActionBlend CreateActionBlend(
 		AnimationClip actionClip,
 		AnimationClip runBase,
-		AnimationClip idleBase,
 		HashSet<int> lowerBody,
 		HashSet<int> upperBody)
 	{
-		var duration = TimeSpan.FromSeconds(actionClip.Duration);
 		AnimationBlendNode overRun = CreateBlend(actionClip, runBase, lowerBody, upperBody, out AnimationBlendLayer runAction);
-		AnimationBlendNode overIdle = CreateBlend(actionClip, idleBase, lowerBody, upperBody, out AnimationBlendLayer idleAction);
 
-		return new ActionBlend(overRun, overIdle, runAction, idleAction, duration);
+		// Standing still, the action clip plays on its own. The clip node carries its own flags, so
+		// nothing is layered and no blend node is needed.
+		return new ActionBlend(overRun, new AnimationClipNode(actionClip), runAction);
 	}
 
 	/// <summary>
@@ -460,6 +463,7 @@ internal sealed class CharacterGame : Game
 		_scene.ApplyTransform();
 
 		UpdateCameraFollow(deltaSeconds);
+		UpdateTreePanel();
 
 		base.Update(gameTime);
 	}
@@ -672,8 +676,8 @@ internal sealed class CharacterGame : Game
 	}
 
 	/// <summary>
-	/// Keeps the action blend playing and switches its base between the run cycle and the idle as
-	/// the character starts or stops moving. Only the locomotion layer changes; re-seeking to the
+	/// Keeps the action playing and switches its base between the run cycle and the idle as the
+	/// character starts or stops moving. Only the locomotion layer changes; re-seeking to the
 	/// action's elapsed time keeps the action itself where it was.
 	/// </summary>
 	/// <param name="moving">Whether the character is moving.</param>
@@ -686,9 +690,11 @@ internal sealed class CharacterGame : Game
 			return;
 		}
 
-		AnimationBlendNode target = blend.For(moving);
+		AnimationTreeNode target = blend.For(moving);
 
-		if (ReferenceEquals(_animation.CurrentTree, target))
+		// PendingTree, not CurrentTree: during a crossfade CurrentTree is the blend node, so
+		// comparing against it would restart the blend every frame.
+		if (ReferenceEquals(_animation.PendingTree, target))
 		{
 			return;
 		}
@@ -889,6 +895,14 @@ internal sealed class CharacterGame : Game
 		};
 		root.Widgets.Add(_statsPanel);
 
+		_treePanel = new TreePanel
+		{
+			HorizontalAlignment = HorizontalAlignment.Right,
+			VerticalAlignment = VerticalAlignment.Bottom,
+			Margin = new Thickness(8)
+		};
+		root.Widgets.Add(_treePanel);
+
 		_desktop.Root = root;
 	}
 
@@ -1009,6 +1023,24 @@ internal sealed class CharacterGame : Game
 		float targetHeight = _scene?.Height ?? 0f;
 		float amount = 1f - MathF.Exp(-CameraFollowSharpness * deltaSeconds);
 		_cameraHeightOffset += (targetHeight - _cameraHeightOffset) * amount;
+	}
+
+	/// <summary>
+	/// Points the tree panel at whatever the controller is playing and moves its sliders to the
+	/// current progress.
+	/// </summary>
+	private void UpdateTreePanel()
+	{
+		if (_treePanel is null || _animation is null)
+		{
+			return;
+		}
+
+		// Show the tree playback settles on, so a crossfade does not flash the transient blend
+		// node. The blend's own progress is the controller's time within the pending tree.
+		AnimationTreeNode? tree = _animation.PendingTree;
+		_treePanel.UpdateTree(tree);
+		_treePanel.SetTime(tree, _animation.Time);
 	}
 
 	/// <summary>

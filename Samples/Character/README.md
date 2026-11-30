@@ -27,7 +27,7 @@ the camera responds immediately.
 - Building the ground field with `MeshPrimitives.CreatePlaneLines`.
 - Applying the character's position and facing to the root bone *after* the controller samples the clip, so movement and animation compose.
 - Rendering with stock MonoGame effects only, through a `BeginFrame`/`Draw`/`EndFrame` renderer.
-- Myra controls and stats panels, set up the same way as the viewer's UI.
+- Myra controls, stats and animation-tree panels, set up the same way as the viewer's UI. The tree panel is built in code with a `TreeView` (MyraPad cannot create one) and shows each playing node's name and progress bar.
 
 ## Code map
 
@@ -38,6 +38,7 @@ the camera responds immediately.
 | `Graphics/Renderer.cs` | Low-level stock-effect renderer, scene-agnostic |
 | `Graphics/RenderStatistics.cs` | Per-frame draw call and triangle counters |
 | `UI/ControlsPanel.xmmp` | Myra controls overlay; regenerate with `myra-export` |
+| `UI/TreePanel.xmmp`, `UI/TreePanel.cs` | Animation-tree overlay; the `TreeView` rows are built in code |
 | `Content/mixamo.gltf`, `Content/mixamo.bin` | Character model with the idle, run, jump and greatsword clips |
 | `Content/sword.gltf`, `Content/sword.bin`, `Content/sword2_final_cm.jpg` | Sword, mounted on the back or held in the hand |
 

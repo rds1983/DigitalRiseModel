@@ -55,6 +55,14 @@ public sealed class AnimationController
 	public AnimationTreeNode? CurrentTree => _currentTree;
 
 	/// <summary>
+	/// Gets the tree playback settles on: the incoming tree while a crossfade is running, or
+	/// <see cref="CurrentTree"/> when no blend is active. Use this to decide whether the animation
+	/// you want is already on its way, since <see cref="CurrentTree"/> is the blend node during a
+	/// crossfade.
+	/// </summary>
+	public AnimationTreeNode? PendingTree => _newTree ?? _currentTree;
+
+	/// <summary>
 	/// Gets the time within <see cref="CurrentTree"/>.
 	/// </summary>
 	public TimeSpan Time => _time;

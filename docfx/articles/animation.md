@@ -65,8 +65,9 @@ in progress.
 
 The incoming clip starts from its first frame while the outgoing clip keeps playing from where it
 was, so neither one jumps or restarts. The blend lasts exactly the duration you pass, after which
-the incoming clip continues uninterrupted from the time it already reached. `CurrentTree` reports
-the incoming clip for the whole blend.
+the incoming clip continues uninterrupted from the time it already reached. `PendingTree` reports
+the incoming clip for the whole blend, which is the right thing to compare against when deciding
+whether the animation you want is already playing; `CurrentTree` is the blend itself until it ends.
 
 The outgoing clip keeps the flags it was playing with, so it keeps looping or reversing while the
 incoming clip starts under the flags you pass:
@@ -242,6 +243,7 @@ Each layer is constructed with an `AnimationTreeNode` or an `AnimationClip` (wra
 | Member | Meaning |
 | --- | --- |
 | `Node` | The `AnimationTreeNode` this layer evaluates. Set in the constructor. |
+| `Name` | The layer's name for display. Defaults to the node's name; set it to tell layers over the same node apart. |
 | `Weight` | Contribution to the blend. Non-negative; defaults to 1. |
 | `TimeOffset` | Time added to the sampling time. Defaults to zero. |
 | `Flags` | `AnimationFlags` that map the layer's time onto its node. Defaults to `None`. |
@@ -310,7 +312,8 @@ model.Animations["Bob"] = clip;
 | Member | Meaning |
 | --- | --- |
 | `Instance` | The animated `DrModelInstance`. |
-| `CurrentTree` | The active `AnimationTreeNode`, or `null`. |
+| `CurrentTree` | The active `AnimationTreeNode`, or `null`. During a crossfade this is the blend. |
+| `PendingTree` | The tree that settles playback: the incoming tree during a crossfade, otherwise `CurrentTree`. |
 | `Time` / `Duration` | Current time and tree length. |
 | `IsPlaying` | `true` while the tree is advancing. |
 | `Flags` | `AnimationFlags` for the current tree. Defaults to `AnimationFlags.None`. |

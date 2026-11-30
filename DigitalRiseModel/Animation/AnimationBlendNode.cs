@@ -25,8 +25,29 @@ public sealed class AnimationBlendNode : AnimationTreeNode
 	/// </summary>
 	public List<AnimationBlendLayer> Layers { get; } = [];
 
-	/// <inheritdoc />
-	public override string Name => Layers.Count == 0 ? string.Empty : Layers[0].Node.Name;
+	/// <summary>
+	/// Gets the names of the layers, joined with <c>" + "</c> so a blend reads as what it
+	/// combines (for example <c>"Run + SlashGreatSword"</c>). Empty when there are no layers.
+	/// </summary>
+	public override string Name
+	{
+		get
+		{
+			if (Layers.Count == 0)
+			{
+				return string.Empty;
+			}
+
+			var builder = new System.Text.StringBuilder(Layers[0].Name);
+
+			for (int i = 1; i < Layers.Count; i++)
+			{
+				builder.Append(" + ").Append(Layers[i].Name);
+			}
+
+			return builder.ToString();
+		}
+	}
 
 	/// <summary>
 	/// Gets the duration in seconds: the latest time any layer reaches, that is the largest

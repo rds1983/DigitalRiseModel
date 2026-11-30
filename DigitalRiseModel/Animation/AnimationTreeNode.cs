@@ -13,8 +13,8 @@ namespace DigitalRiseModel.Animation;
 public abstract class AnimationTreeNode
 {
 	/// <summary>
-	/// Gets the node name. A clip node reports its clip's name; a blend node reports its first
-	/// layer's name, or an empty string when it has no layers.
+	/// Gets the node name. A clip node reports its clip's name; a blend node joins its layer
+	/// names, or is empty when it has no layers.
 	/// </summary>
 	public abstract string Name { get; }
 

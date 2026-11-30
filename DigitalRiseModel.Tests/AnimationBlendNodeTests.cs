@@ -22,11 +22,10 @@ public sealed class AnimationBlendNodeTests
 	}
 
 	[Fact]
-	public void Name_ReturnsFirstLayerNodeName()
+	public void Name_ReturnsFirstLayerNodeName_WhenSingleLayer()
 	{
 		var node = new AnimationBlendNode();
 		node.Layers.Add(new AnimationBlendLayer(CreateNode("First")));
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Second")));
 
 		Assert.Equal("First", node.Name);
 	}
@@ -220,6 +219,26 @@ public sealed class AnimationBlendNodeTests
 
 		Assert.Equal("Move", node.Name);
 		Assert.Equal(1.5f, node.Duration);
+	}
+
+	[Fact]
+	public void Name_JoinsLayerNames()
+	{
+		var node = new AnimationBlendNode();
+		node.Layers.Add(new AnimationBlendLayer(CreateNode("Run")));
+		node.Layers.Add(new AnimationBlendLayer(CreateNode("SlashGreatSword")));
+
+		Assert.Equal("Run + SlashGreatSword", node.Name);
+	}
+
+	[Fact]
+	public void Name_UsesLayerNameOverride()
+	{
+		var node = new AnimationBlendNode();
+		node.Layers.Add(new AnimationBlendLayer(CreateNode("Run")) { Name = "Legs" });
+		node.Layers.Add(new AnimationBlendLayer(CreateNode("Slash")));
+
+		Assert.Equal("Legs + Slash", node.Name);
 	}
 
 	private static Dictionary<int, SrtTransform> Evaluate(AnimationTreeNode node, float seconds)
