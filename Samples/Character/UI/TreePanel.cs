@@ -12,32 +12,28 @@ namespace Character.UI
 	/// </summary>
 	public partial class TreePanel
 	{
-		private const int NameWidth = 130;
-		private const int BarWidth = 120;
-		private const int TreeWidth = NameWidth + BarWidth + 50;
-		private const int RowHeight = 24;
+		private const int TreeWidth = 200;
+		private const int RowHeight = 40;
 
-		/// <summary>One row of the tree view, kept so its progress bar can be updated cheaply.</summary>
+		/// <summary>
+		/// One row of the tree view: the node's name above its progress bar. Kept so the bar can be
+		/// updated cheaply each frame.
+		/// </summary>
 		private sealed class Row
 		{
 			public Row(string name, float duration)
 			{
 				Duration = duration;
 
-				var content = new HorizontalStackPanel { Spacing = 4 };
-				content.Widgets.Add(new Label
-				{
-					Text = name,
-					TextColor = Color.White,
-					Width = NameWidth
-				});
 				Progress = new HorizontalProgressBar
 				{
 					Minimum = 0f,
 					Maximum = 1f,
-					Width = BarWidth,
 					Filler = new Myra.Graphics2D.Brushes.SolidBrush(Color.White)
 				};
+
+				var content = new VerticalStackPanel { Spacing = 2, Width = TreeWidth };
+				content.Widgets.Add(new Label { Text = name, TextColor = Color.White });
 				content.Widgets.Add(Progress);
 
 				Content = content;
@@ -69,7 +65,8 @@ namespace Character.UI
 
 		/// <summary>
 		/// Shows the given tree, rebuilding the rows only when the tree actually changes. Call it
-		/// every frame with the controller's <see cref="AnimationController.CurrentTree"/>.
+		/// every frame with the controller's <see cref="AnimationController.CurrentTree"/>; during a
+		/// crossfade that is the blend, so the outgoing and incoming layers appear side by side.
 		/// </summary>
 		/// <param name="tree">The tree to display, or <see langword="null"/> when nothing plays.</param>
 		public void UpdateTree(AnimationTreeNode? tree)

@@ -65,9 +65,10 @@ in progress.
 
 The incoming clip starts from its first frame while the outgoing clip keeps playing from where it
 was, so neither one jumps or restarts. The blend lasts exactly the duration you pass, after which
-the incoming clip continues uninterrupted from the time it already reached. `PendingTree` reports
-the incoming clip for the whole blend, which is the right thing to compare against when deciding
-whether the animation you want is already playing; `CurrentTree` is the blend itself until it ends.
+the incoming clip continues uninterrupted from the time it already reached. `CurrentTree` is the
+blend while it runs, so you can inspect the outgoing and incoming layers, and becomes the incoming
+clip when it ends. `PendingTree` always reports the clip playback settles on, which is the right
+thing to compare against when deciding whether the animation you want is already playing.
 
 The outgoing clip keeps the flags it was playing with, so it keeps looping or reversing while the
 incoming clip starts under the flags you pass:

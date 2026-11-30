@@ -1036,9 +1036,9 @@ internal sealed class CharacterGame : Game
 			return;
 		}
 
-		// Show the tree playback settles on, so a crossfade does not flash the transient blend
-		// node. The blend's own progress is the controller's time within the pending tree.
-		AnimationTreeNode? tree = _animation.PendingTree;
+		// CurrentTree, so the panel shows the crossfade blend (outgoing and incoming layers) while
+		// a transition runs, then the settled clip once it ends.
+		AnimationTreeNode? tree = _animation.CurrentTree;
 		_treePanel.UpdateTree(tree);
 		_treePanel.SetTime(tree, _animation.Time);
 	}
