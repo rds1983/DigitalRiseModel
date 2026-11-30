@@ -5,16 +5,14 @@
     <CheckButton Id="_fxaaCheck">
       <Label Text="FXAA" />
     </CheckButton>
+    <CheckButton Id="_tonemapCheck">
+      <Label Text="ACES tone mapping" />
+    </CheckButton>
     <HorizontalStackPanel Spacing="4">
-      <Label Text="Bloom" TextColor="White" />
-      <Label Id="_bloomLabel" Text="0.00" TextColor="White" />
+      <Label Text="Gamma" TextColor="White" />
+      <Label Id="_gammaLabel" Text="2.20" TextColor="White" />
     </HorizontalStackPanel>
-    <HorizontalSlider Id="_bloomSlider" />
-    <HorizontalStackPanel Spacing="4">
-      <Label Text="Exposure" TextColor="White" />
-      <Label Id="_exposureLabel" Text="1.00" TextColor="White" />
-    </HorizontalStackPanel>
-    <HorizontalSlider Id="_exposureSlider" />
+    <HorizontalSlider Id="_gammaSlider" />
     <CheckButton Id="_boundingSpheresCheck">
       <Label Text="Show bounding spheres" />
     </CheckButton>

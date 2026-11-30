@@ -12,8 +12,8 @@ internal static class Program
 		string? modelPath = null;
 		string? screenshotPath = null;
 		ShaderDebugView debugView = ShaderDebugView.Shaded;
-		float exposure = 1f;
-		float bloom = 0f;
+		float gamma = 2.2f;
+		bool tonemap = true;
 		bool fxaa = true;
 
 		for (int i = 0; i < args.Length; i++)
@@ -43,35 +43,23 @@ internal static class Program
 					}
 
 					break;
-				case "--exposure":
+				case "--gamma":
 					if (++i >= args.Length
 						|| !float.TryParse(
 							args[i],
 							NumberStyles.Float,
 							CultureInfo.InvariantCulture,
-							out exposure)
-						|| exposure <= 0f)
+							out gamma)
+						|| gamma <= 0f)
 					{
-						Console.Error.WriteLine("--exposure requires a positive number.");
+						Console.Error.WriteLine("--gamma requires a positive number.");
 						PrintUsage();
 						return 1;
 					}
 
 					break;
-				case "--bloom":
-					if (++i >= args.Length
-						|| !float.TryParse(
-							args[i],
-							NumberStyles.Float,
-							CultureInfo.InvariantCulture,
-							out bloom)
-						|| bloom < 0f)
-					{
-						Console.Error.WriteLine("--bloom requires a non-negative number.");
-						PrintUsage();
-						return 1;
-					}
-
+				case "--no-tonemap":
+					tonemap = false;
 					break;
 				case "--fxaa":
 					fxaa = true;
@@ -123,8 +111,8 @@ internal static class Program
 			path,
 			screenshotPath,
 			debugView,
-			exposure,
-			bloom,
+			gamma,
+			tonemap,
 			fxaa);
 		game.Run();
 		return 0;
@@ -134,7 +122,7 @@ internal static class Program
 	{
 		Console.Error.WriteLine(
 			"Usage: drm-viewer <path-to-gltf-or-glb> " +
-			"[--debug-view <name>] [--exposure <value>] [--bloom <intensity>] " +
+			"[--debug-view <name>] [--gamma <value>] [--no-tonemap] " +
 			"[--fxaa|--no-fxaa] [--screenshot <file.png>]");
 	}
 }

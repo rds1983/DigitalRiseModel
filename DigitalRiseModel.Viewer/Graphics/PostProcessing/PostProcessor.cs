@@ -6,28 +6,23 @@ using Microsoft.Xna.Framework.Graphics;
 namespace DigitalRiseModel.Viewer.Graphics.PostProcessing;
 
 /// <summary>
-/// Owns the HDR scene target, optional bloom targets and the resolve pass with
-/// exposure, ACES tone mapping and gamma output.
+/// Owns the HDR scene target and the resolve pass with ACES tone mapping and gamma output.
 /// </summary>
 internal sealed class PostProcessor : IDisposable
 {
 	private readonly GraphicsDevice _device;
 	private readonly Effect _effect;
 	private readonly VertexBuffer _vertexBuffer;
-	private readonly EffectParameter _exposure;
-	private readonly EffectParameter _bloomIntensity;
+	private readonly EffectParameter _gamma;
 	private readonly EffectParameter _texelSize;
 	private readonly EffectParameter _debugView;
+	private readonly EffectParameter _tonemap;
 	private readonly EffectParameter? _sceneTexture;
-	private readonly EffectParameter? _bloomTexture;
 
 	private RenderTarget2D? _sceneTarget;
-	private RenderTarget2D? _bloomTargetA;
-	private RenderTarget2D? _bloomTargetB;
 	private RenderTarget2D? _ldrTarget;
 	private int _width;
 	private int _height;
-	private float _bloomIntensityValue;
 	private int _debugViewValue;
 	private bool _fxaaEnabled;
 
@@ -38,12 +33,11 @@ internal sealed class PostProcessor : IDisposable
 
 		_device = device;
 		_effect = content.Load<Effect>("Shaders/PostProcess");
-		_exposure = _effect.Parameters["Exposure"];
-		_bloomIntensity = _effect.Parameters["BloomIntensity"];
+		_gamma = _effect.Parameters["Gamma"];
 		_texelSize = _effect.Parameters["TexelSize"];
 		_debugView = _effect.Parameters["DebugView"];
+		_tonemap = _effect.Parameters["Tonemap"];
 		_sceneTexture = FindTextureParameter(_effect, "SceneTexture");
-		_bloomTexture = FindTextureParameter(_effect, "BloomTexture");
 
 		_vertexBuffer = new VertexBuffer(
 			device,
@@ -84,18 +78,6 @@ internal sealed class PostProcessor : IDisposable
 			height,
 			DepthFormat.Depth24,
 			SurfaceFormat.HalfVector4);
-		int bloomWidth = Math.Max(1, width / 2);
-		int bloomHeight = Math.Max(1, height / 2);
-		_bloomTargetA = CreateTarget(
-			bloomWidth,
-			bloomHeight,
-			DepthFormat.None,
-			SurfaceFormat.HalfVector4);
-		_bloomTargetB = CreateTarget(
-			bloomWidth,
-			bloomHeight,
-			DepthFormat.None,
-			SurfaceFormat.HalfVector4);
 		_ldrTarget = CreateTarget(
 			width,
 			height,
@@ -109,10 +91,9 @@ internal sealed class PostProcessor : IDisposable
 	{
 		ArgumentNullException.ThrowIfNull(settings);
 
-		_exposure.SetValue(settings.Exposure);
-		_bloomIntensity.SetValue(settings.BloomIntensity);
+		_gamma.SetValue(settings.Gamma);
 		_debugView.SetValue((int)settings.DebugView);
-		_bloomIntensityValue = settings.BloomIntensity;
+		_tonemap.SetValue(settings.EnableTonemap ? 1 : 0);
 		_debugViewValue = (int)settings.DebugView;
 		_fxaaEnabled = settings.EnableFxaa;
 	}
@@ -126,38 +107,6 @@ internal sealed class PostProcessor : IDisposable
 		ArgumentNullException.ThrowIfNull(statistics);
 
 		_sceneTexture?.SetValue(SceneTarget);
-		_bloomTexture?.SetValue(_bloomTargetA ?? SceneTarget);
-
-		if (_bloomIntensityValue > 0f && _bloomTargetA is not null
-			&& _bloomTargetB is not null)
-		{
-			DrawPass(statistics, _bloomTargetA, "BrightPass", SceneTarget, Vector2.Zero);
-			DrawPass(
-				statistics,
-				_bloomTargetB,
-				"BlurHorizontal",
-				_bloomTargetA,
-				GetTexelSize(_bloomTargetA));
-			DrawPass(
-				statistics,
-				_bloomTargetA,
-				"BlurVertical",
-				_bloomTargetB,
-				GetTexelSize(_bloomTargetA));
-			DrawPass(
-				statistics,
-				_bloomTargetB,
-				"BlurHorizontal",
-				_bloomTargetA,
-				GetTexelSize(_bloomTargetA));
-			DrawPass(
-				statistics,
-				_bloomTargetA,
-				"BlurVertical",
-				_bloomTargetB,
-				GetTexelSize(_bloomTargetA));
-			_bloomTexture?.SetValue(_bloomTargetA);
-		}
 
 		bool useFxaa = _fxaaEnabled && _debugViewValue == 0;
 
@@ -243,12 +192,8 @@ internal sealed class PostProcessor : IDisposable
 	private void DisposeTargets()
 	{
 		_sceneTarget?.Dispose();
-		_bloomTargetA?.Dispose();
-		_bloomTargetB?.Dispose();
 		_ldrTarget?.Dispose();
 		_sceneTarget = null;
-		_bloomTargetA = null;
-		_bloomTargetB = null;
 		_ldrTarget = null;
 	}
 

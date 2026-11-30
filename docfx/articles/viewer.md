@@ -21,8 +21,8 @@ The viewer loads assets through `AssetManager.LoadDrModel`, so external buffers 
 ## Command-line options
 
 - `--debug-view <name>` — start with a PBR debug view: `shaded`, `basecolor`, `metallic`, `roughness`, `normal`, `occlusion`, `emissive`, `diffuse`, `specular`, `ibldiffuse` or `iblspecular`.
-- `--exposure <value>` — set the shaded-output exposure scale.
-- `--bloom <intensity>` — add HDR bloom before tone mapping; `0` disables it.
+- `--gamma <value>` — set the gamma exponent applied to the resolved output; the default is `2.2`.
+- `--no-tonemap` — skip the ACES tone-mapping curve and output the raw linear HDR values.
 - `--fxaa` / `--no-fxaa` — enable or disable FXAA (enabled by default).
 - `--screenshot <file>` — render a few frames, save a PNG and exit.
 
@@ -47,13 +47,13 @@ Camera orbit and zoom are ignored while the mouse is over a UI panel.
 
 ## What you are looking at
 
-The viewer always renders through the custom PBR path. It combines a fixed three-point studio light rig with image-based lighting generated at startup from a procedural environment, renders to an HDR scene target and resolves it with exposure, ACES tone mapping and gamma.
+The viewer always renders through the custom PBR path. It combines a fixed three-point studio light rig with image-based lighting generated at startup from a procedural environment, renders to an HDR scene target and resolves it with ACES tone mapping and gamma. ACES can be turned off to inspect the raw linear HDR values.
 
 Three panels overlay the scene:
 
 - Top left: camera and exit hints.
 - Top right: smoothed FPS, frame time, draw calls (including post-processing) and triangle count.
-- Bottom right: FXAA, bloom and exposure, initialized from `--fxaa`/`--no-fxaa`, `--bloom` and `--exposure`, plus two overlays. **Show bounding spheres** draws each mesh part's bounding sphere as a yellow wireframe. **Show skeleton** draws the bone hierarchy as a cyan wireframe, with a line from each bone to its parent and a marker at every joint; it is drawn over the shaded scene so bones inside the mesh stay visible. Both are useful for checking exported data against the visible geometry.
+- Bottom right: FXAA, ACES tone mapping and gamma, initialized from `--fxaa`/`--no-fxaa`, `--no-tonemap` and `--gamma`, plus two overlays. **Show bounding spheres** draws each mesh part's bounding sphere as a yellow wireframe. **Show skeleton** draws the bone hierarchy as a cyan wireframe, with a line from each bone to its parent and a marker at every joint; it is drawn over the shaded scene so bones inside the mesh stay visible. Both are useful for checking exported data against the visible geometry.
 
 ## Animation panel
 

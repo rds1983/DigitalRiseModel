@@ -48,7 +48,7 @@ Instructions for AI agents working in this repository.
 ## Viewer
 
 - Effects must stay Shader Model 3.0 (`vs_3_0`/`ps_3_0`).
-- Linearize sRGB base-color and emissive textures only; normal, metallic-roughness and occlusion stay linear. Shaders output linear HDR — exposure, ACES and gamma belong to the post pass.
+- Linearize sRGB base-color and emissive textures only; normal, metallic-roughness and occlusion stay linear. Shaders output linear HDR — ACES tone mapping and gamma belong to the post pass.
 - Debug views bypass tone mapping, so their brightness is not representative.
 - IBL uses cubemaps; equirectangular sampling shows a reflection seam.
 - PBR variants come from one macro-driven `Pbr.fx`; asset names encode the sorted define list and are cached by feature bitmask. Declare texture samplers with `sampler_state` in the effect.

@@ -14,7 +14,7 @@ Features:
 - **Instancing** — independent poses per `DrModelInstance` over shared model data.
 - **Mesh primitives** — plane, box, sphere, cylinder, cone, capsule and torus, with solid and wireframe variants.
 - **Cached bounds** — per-part, per-mesh and per-instance bounding spheres.
-- **Viewer** — a PBR glTF viewer with IBL, HDR, ACES tone mapping, bloom and FXAA.
+- **Viewer** — a PBR glTF viewer with IBL, HDR, ACES tone mapping and FXAA.
 
 ## Documentation
 
@@ -26,9 +26,9 @@ Full documentation, including API reference, is published at **https://rds1983.g
 | --- | ---: | ---: | ---: | ---: |
 | Library | 42 | 6,830 | 4,318 | 194.1 KB |
 | Unit tests | 21 | 5,095 | 4,040 | 141.5 KB |
-| Viewer | 20 | 3,260 | 2,604 | 87.0 KB |
+| Viewer | 20 | 3,173 | 2,523 | 84.7 KB |
 | Samples | 17 | 2,823 | 1,892 | 77.5 KB |
-| **Total** | **100** | **18,008** | **12,854** | **500.2 KB** |
+| **Total** | **100** | **17,921** | **12,773** | **497.8 KB** |
 
 27 public types, 375 tests.
 

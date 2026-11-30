@@ -20,8 +20,8 @@ internal sealed class ViewerGame : Game
 	private readonly string _modelPath;
 	private readonly string? _screenshotPath;
 	private readonly ShaderDebugView _debugView;
-	private readonly float _exposure;
-	private readonly float _bloom;
+	private readonly float _gamma;
+	private readonly bool _tonemap;
 	private readonly bool _fxaa;
 
 	private AssetManager? _assetManager;
@@ -55,15 +55,15 @@ internal sealed class ViewerGame : Game
 		string modelPath,
 		string? screenshotPath = null,
 		ShaderDebugView debugView = ShaderDebugView.Shaded,
-		float exposure = 1f,
-		float bloom = 0f,
+		float gamma = 2.2f,
+		bool tonemap = true,
 		bool fxaa = true)
 	{
 		_modelPath = modelPath;
 		_screenshotPath = screenshotPath;
 		_debugView = debugView;
-		_exposure = exposure;
-		_bloom = bloom;
+		_gamma = gamma;
+		_tonemap = tonemap;
 		_fxaa = fxaa;
 		MyraEnvironment.Game = this;
 
@@ -97,8 +97,8 @@ internal sealed class ViewerGame : Game
 		_content = new ContentManager(Services, "Content");
 		_renderer = new Renderer(GraphicsDevice, _content);
 		_renderer.Settings.DebugView = _debugView;
-		_renderer.Settings.Exposure = _exposure;
-		_renderer.Settings.BloomIntensity = _bloom;
+		_renderer.Settings.Gamma = _gamma;
+		_renderer.Settings.EnableTonemap = _tonemap;
 		_renderer.Settings.EnableFxaa = _fxaa;
 
 		CreateUI();
