@@ -9,9 +9,15 @@
     <AssemblyName>DigitalRiseModel.MonoGame</AssemblyName>
     <PackageId>DigitalRiseModel.MonoGame</PackageId>
     <Description>Dr-prefixed 3D model classes for MonoGame, modeled after the XNA Framework Graphics model API.</Description>
+    <PackageTags>monogame;xna;3d;model;gltf;skinning;animation</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="glTF2Loader" />

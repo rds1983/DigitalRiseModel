@@ -4,4 +4,14 @@
     <Version>0.8.0</Version>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <Authors>Roman Shapiro</Authors>
+    <Copyright>Copyright (c) 2026 Roman Shapiro</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/rds1983/DigitalRiseModel</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/rds1983/DigitalRiseModel</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+
 </Project>
