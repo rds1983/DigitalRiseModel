@@ -136,28 +136,34 @@ public sealed class AnimationBlendLayerTests
 	}
 
 	[Fact]
-	public void AddToBoneFilter_Duplicate_RaisesChangedOnce()
+	public void Constructor_SetsNodeParentLayer()
 	{
-		var layer = new AnimationBlendLayer(CreateNode());
-		int raised = 0;
-		layer.Changed += (_, _) => raised++;
+		var node = new AnimationClipNode(CreateClip("Run"));
 
-		layer.AddToBoneFilter(4);
-		layer.AddToBoneFilter(4);
+		var layer = new AnimationBlendLayer(node);
 
-		Assert.Equal(1, raised);
+		Assert.Same(layer, node.ParentLayer);
 	}
 
 	[Fact]
-	public void AddToBoneFilter_RaisesChanged()
+	public void Constructor_NodeAlreadyInLayer_ThrowsInvalidOperationException()
+	{
+		var node = new AnimationClipNode(CreateClip("Run"));
+		_ = new AnimationBlendLayer(node);
+
+		Assert.Throws<InvalidOperationException>(() => new AnimationBlendLayer(node));
+	}
+
+	[Fact]
+	public void AddToBoneFilter_Duplicate_DoesNotChangeFilter()
 	{
 		var layer = new AnimationBlendLayer(CreateNode());
-		bool raised = false;
-		layer.Changed += (_, _) => raised = true;
 
 		layer.AddToBoneFilter(4);
+		layer.AddToBoneFilter(4);
 
-		Assert.True(raised);
+		Assert.True(layer.IsInBoneFilter(4));
+		Assert.False(layer.IsInBoneFilter(5));
 	}
 
 	[Fact]
@@ -169,31 +175,6 @@ public sealed class AnimationBlendLayerTests
 		layer.ClearBoneFilter();
 
 		Assert.False(layer.HasBoneFilter);
-	}
-
-	[Fact]
-	public void ClearBoneFilter_RaisesChanged_WhenFilterExists()
-	{
-		var layer = new AnimationBlendLayer(CreateNode());
-		layer.AddToBoneFilter(4);
-		bool raised = false;
-		layer.Changed += (_, _) => raised = true;
-
-		layer.ClearBoneFilter();
-
-		Assert.True(raised);
-	}
-
-	[Fact]
-	public void ClearBoneFilter_WithoutFilter_DoesNotRaiseChanged()
-	{
-		var layer = new AnimationBlendLayer(CreateNode());
-		bool raised = false;
-		layer.Changed += (_, _) => raised = true;
-
-		layer.ClearBoneFilter();
-
-		Assert.False(raised);
 	}
 
 	[Fact]

@@ -1,5 +1,3 @@
-using System.ComponentModel;
-
 namespace DigitalRiseModel.Animation;
 
 /// <summary>
@@ -17,9 +15,10 @@ namespace DigitalRiseModel.Animation;
 /// </para>
 /// <para>
 /// Layers are managed through <see cref="AddLayer"/>, <see cref="GetLayer"/>,
-/// <see cref="RemoveLayer"/> and <see cref="LayersCount"/> rather than an exposed collection, so the
-/// node can subscribe to each layer's changes. Adding or removing a layer, or changing a layer's
-/// properties, marks the cached <see cref="Duration"/> stale, and it rebuilds on the next access.
+/// <see cref="RemoveLayer"/>, <see cref="RemoveAllLayers"/> and <see cref="LayersCount"/> rather than
+/// an exposed collection, so the node can link each layer back to itself. A change anywhere below a
+/// blend walks the parent links up to the root and marks every blend on the way stale, so
+/// <see cref="Duration"/> is rebuilt on its next access.
 /// </para>
 /// </remarks>
 public sealed class AnimationBlendNode : AnimationTreeNode
@@ -55,16 +54,22 @@ public sealed class AnimationBlendNode : AnimationTreeNode
 	/// </summary>
 	/// <param name="layer">The layer to add.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="layer"/> is <see langword="null"/>.</exception>
+	/// <exception cref="InvalidOperationException">
+	/// <paramref name="layer"/> already belongs to another blend.
+	/// </exception>
 	public void AddLayer(AnimationBlendLayer layer)
 	{
 		ArgumentNullException.ThrowIfNull(layer);
 
-		_layers.Add(layer);
+		if (layer.ParentNode is not null)
+		{
+			throw new InvalidOperationException(
+				"The layer already belongs to another blend. Remove it from that blend first.");
+		}
 
-		// The layer's Changed event covers its own properties and its node's, so one subscription
-		// keeps the cached duration in sync however the layer is edited.
-		layer.Changed += OnLayerChanged;
-		OnLayerChanged(layer, EventArgs.Empty);
+		_layers.Add(layer);
+		layer.ParentNode = this;
+		Invalidate();
 	}
 
 	/// <summary>
@@ -80,24 +85,24 @@ public sealed class AnimationBlendNode : AnimationTreeNode
 		ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(layerIndex, _layers.Count);
 
 		AnimationBlendLayer layer = _layers[layerIndex];
-		layer.Changed -= OnLayerChanged;
+		layer.Detach();
 		_layers.RemoveAt(layerIndex);
-		OnLayerChanged(layer, EventArgs.Empty);
+		Invalidate();
 	}
 
 	/// <summary>
-	/// Removes every layer, leaving an empty blend of zero duration.
+	/// Removes every layer, leaving an empty blend of zero duration. Each layer and its node are
+	/// detached, so the trees can be layered again elsewhere.
 	/// </summary>
 	public void RemoveAllLayers()
 	{
 		foreach (AnimationBlendLayer layer in _layers)
 		{
-			layer.Changed -= OnLayerChanged;
+			layer.Detach();
 		}
 
 		_layers.Clear();
-		_isDirty = true;
-		OnChanged();
+		Invalidate();
 	}
 
 	/// <summary>
@@ -113,10 +118,13 @@ public sealed class AnimationBlendNode : AnimationTreeNode
 		}
 	}
 
-	private void OnLayerChanged(object? sender, EventArgs e)
+	/// <summary>
+	/// Marks this blend stale and continues up the tree, so an enclosing blend also refreshes.
+	/// </summary>
+	protected internal override void Invalidate()
 	{
 		_isDirty = true;
-		OnChanged();
+		base.Invalidate();
 	}
 
 	private void RebuildIfDirty()

@@ -328,6 +328,50 @@ public sealed class AnimationBlendNodeTests
 	}
 
 	[Fact]
+	public void AddLayer_SetsLayerParentNode()
+	{
+		var node = new AnimationBlendNode();
+		var layer = new AnimationBlendLayer(CreateNode("Run"));
+
+		node.AddLayer(layer);
+
+		Assert.Same(node, layer.ParentNode);
+	}
+
+	[Fact]
+	public void AddLayer_LayerAlreadyInBlend_ThrowsInvalidOperationException()
+	{
+		var layer = new AnimationBlendLayer(CreateNode("Run"));
+		new AnimationBlendNode().AddLayer(layer);
+
+		Assert.Throws<InvalidOperationException>(() => new AnimationBlendNode().AddLayer(layer));
+	}
+
+	[Fact]
+	public void RemoveLayer_ClearsLayerParentNode()
+	{
+		var node = new AnimationBlendNode();
+		var layer = new AnimationBlendLayer(CreateNode("Run"));
+		node.AddLayer(layer);
+
+		node.RemoveLayer(0);
+
+		Assert.Null(layer.ParentNode);
+	}
+
+	[Fact]
+	public void RemoveAllLayers_ClearsLayerParentNodes()
+	{
+		var node = new AnimationBlendNode();
+		var layer = new AnimationBlendLayer(CreateNode("Run"));
+		node.AddLayer(layer);
+
+		node.RemoveAllLayers();
+
+		Assert.Null(layer.ParentNode);
+	}
+
+	[Fact]
 	public void Duration_RecomputedAfterAddingLongerLayer()
 	{
 		var node = new AnimationBlendNode();

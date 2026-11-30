@@ -7,7 +7,7 @@ namespace DigitalRiseModel.Animation;
 /// <remarks>
 /// A layer is plain data. It does not evaluate anything itself; the owning
 /// <see cref="AnimationBlendNode"/> walks its layers and combines their poses. Changing a property
-/// raises <see cref="Changed"/> so the blend can refresh the values it caches.
+/// invalidates the owning blend through the parent links, so a blend's cached duration refreshes.
 /// </remarks>
 public sealed class AnimationBlendLayer
 {
@@ -21,12 +21,22 @@ public sealed class AnimationBlendLayer
 	/// </summary>
 	/// <param name="node">The node this layer evaluates.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
+	/// <exception cref="InvalidOperationException">
+	/// <paramref name="node"/> already belongs to another layer. A node can be in one layer only,
+	/// so its parent link is unambiguous.
+	/// </exception>
 	public AnimationBlendLayer(AnimationTreeNode node)
 	{
 		ArgumentNullException.ThrowIfNull(node);
 
+		if (node.ParentLayer is not null)
+		{
+			throw new InvalidOperationException(
+				"The node already belongs to another layer. A node can be used by one layer only.");
+		}
+
 		Node = node;
-		node.Changed += OnNodeChanged;
+		node.ParentLayer = this;
 	}
 
 	/// <summary>
@@ -42,16 +52,14 @@ public sealed class AnimationBlendLayer
 	}
 
 	/// <summary>
-	/// Occurs when something this layer derives from changes: its <see cref="Node"/> or one of its
-	/// own properties. A parent <see cref="AnimationBlendNode"/> listens so its cached duration
-	/// stays in sync, including when a nested node's duration changes.
-	/// </summary>
-	public event EventHandler? Changed;
-
-	/// <summary>
 	/// Gets the node this layer evaluates.
 	/// </summary>
 	public AnimationTreeNode Node { get; }
+
+	/// <summary>
+	/// Gets the blend this layer belongs to, or <see langword="null"/> when it is not in a blend.
+	/// </summary>
+	public AnimationBlendNode? ParentNode { get; internal set; }
 
 	/// <summary>
 	/// Gets or sets how much this layer contributes to the blended pose. Must be non-negative;
@@ -71,7 +79,7 @@ public sealed class AnimationBlendLayer
 			}
 
 			_weight = value;
-			OnChanged();
+			Invalidate();
 		}
 	}
 
@@ -90,7 +98,7 @@ public sealed class AnimationBlendLayer
 			}
 
 			_timeOffset = value;
-			OnChanged();
+			Invalidate();
 		}
 	}
 
@@ -127,7 +135,7 @@ public sealed class AnimationBlendLayer
 		}
 
 		_boneFilter = null;
-		OnChanged();
+		Invalidate();
 	}
 
 	/// <summary>
@@ -141,7 +149,7 @@ public sealed class AnimationBlendLayer
 
 		if (_boneFilter.Add(boneIndex))
 		{
-			OnChanged();
+			Invalidate();
 		}
 	}
 
@@ -160,7 +168,7 @@ public sealed class AnimationBlendLayer
 			}
 
 			_flags = value;
-			OnChanged();
+			Invalidate();
 		}
 	}
 
@@ -176,13 +184,21 @@ public sealed class AnimationBlendLayer
 		return AnimationTimeMap.Map(time, Node.Duration, TimeOffset, Flags);
 	}
 
-	private void OnNodeChanged(object? sender, EventArgs e)
+	/// <summary>
+	/// Notifies the owning blend that this layer changed.
+	/// </summary>
+	internal void Invalidate()
 	{
-		OnChanged();
+		ParentNode?.Invalidate();
 	}
 
-	private void OnChanged()
+	/// <summary>
+	/// Clears both links so the layer and its node can be used again: the layer no longer belongs
+	/// to a blend, and the node no longer belongs to a layer. Called when a blend drops the layer.
+	/// </summary>
+	internal void Detach()
 	{
-		Changed?.Invoke(this, EventArgs.Empty);
+		ParentNode = null;
+		Node.ParentLayer = null;
 	}
 }

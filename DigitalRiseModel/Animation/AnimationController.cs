@@ -275,6 +275,14 @@ public sealed class AnimationController
 	{
 		ArgumentNullException.ThrowIfNull(tree);
 
+		// Settle any running fade first, which hands playback to its incoming tree and releases the
+		// blend's layers. Chaining fades would otherwise nest a blend that nobody ends, leaving the
+		// trees inside it owned by layers that are never detached.
+		if (_fadeBlend is not null)
+		{
+			EndCrossfade();
+		}
+
 		if (IsSameTree(_currentTree, tree))
 		{
 			// Already playing this tree; restarting would jump the animation, so do nothing.
@@ -496,7 +504,7 @@ public sealed class AnimationController
 			_newTree = null;
 		}
 
-		_fadeBlend = null;
+		ReleaseFadeBlend();
 	}
 
 	/// <summary>
@@ -505,8 +513,20 @@ public sealed class AnimationController
 	/// </summary>
 	private void ClearCrossfade()
 	{
-		_fadeBlend = null;
 		_newTree = null;
+		ReleaseFadeBlend();
+	}
+
+	/// <summary>
+	/// Drops the fade blend and releases the trees it wraps. A layer links its node back to itself
+	/// (see <see cref="AnimationTreeNode.ParentLayer"/>), so the blend must be emptied rather than
+	/// only forgotten; otherwise its trees stay owned by a blend nobody plays and cannot be layered
+	/// again.
+	/// </summary>
+	private void ReleaseFadeBlend()
+	{
+		_fadeBlend?.RemoveAllLayers();
+		_fadeBlend = null;
 	}
 
 	private static long NormalizeTicks(long ticks, long period)

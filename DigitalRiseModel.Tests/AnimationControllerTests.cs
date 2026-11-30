@@ -939,6 +939,47 @@ public sealed class AnimationControllerTests
 		Assert.Same(controller.CurrentTree, controller.PendingTree);
 	}
 
+	[Fact]
+	public void Crossfade_SameTreeTwice_DoesNotThrow()
+	{
+		// Regression: the fade blend links its layers to the trees it wraps, so forgetting the
+		// blend without emptying it left those trees owned and made the next crossfade throw.
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		var tree = new AnimationClipNode(instance.Model.Animations["Other"]);
+		controller.Play("Move");
+
+		controller.Crossfade(tree, TimeSpan.FromMilliseconds(100));
+		controller.Update(TimeSpan.FromMilliseconds(200));
+
+		controller.Crossfade(new AnimationClipNode(instance.Model.Animations["ChildOnly"]), TimeSpan.FromMilliseconds(100));
+		controller.Update(TimeSpan.FromMilliseconds(200));
+
+		// The reused tree can be layered again.
+		controller.Crossfade(tree, TimeSpan.FromMilliseconds(100));
+		controller.Seek(TimeSpan.Zero);
+
+		Assert.True(controller.IsCrossfading);
+	}
+
+	[Fact]
+	public void Crossfade_LeavesCurrentTreeUnparented()
+	{
+		DrModelInstance instance = CreateInstance();
+		var controller = new AnimationController(instance);
+		var tree = new AnimationClipNode(instance.Model.Animations["Other"]);
+		controller.Play("Move");
+
+		controller.Crossfade(tree, TimeSpan.FromMilliseconds(100));
+
+		// The incoming tree is wrapped by the fade blend while it runs, but the crossfade must not
+		// leave it owned once the blend ends.
+		controller.Update(TimeSpan.FromMilliseconds(200));
+
+		Assert.True(controller.IsCrossfading == false);
+		Assert.Null(controller.CurrentTree!.ParentLayer);
+	}
+
 	private static DrModelInstance CreateInstance(
 		AnimationInterpolation interpolation = AnimationInterpolation.Linear)
 	{

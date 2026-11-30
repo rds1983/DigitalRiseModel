@@ -13,11 +13,10 @@ namespace DigitalRiseModel.Animation;
 public abstract class AnimationTreeNode
 {
 	/// <summary>
-	/// Occurs when <see cref="Duration"/> may have changed. A node raises it when its inputs
-	/// change, and a container such as an <see cref="AnimationBlendLayer"/> forwards it so a parent
-	/// blend can refresh its own cached duration.
+	/// Gets the layer that owns this node, or <see langword="null"/> when the node is not in a
+	/// layer. A node belongs to at most one layer.
 	/// </summary>
-	public event EventHandler? Changed;
+	public AnimationBlendLayer? ParentLayer { get; internal set; }
 
 	/// <summary>
 	/// Gets the duration of this node in seconds.
@@ -34,10 +33,11 @@ public abstract class AnimationTreeNode
 	public abstract void Evaluate(TimeSpan time, IAnimationPoseWriter writer);
 
 	/// <summary>
-	/// Raises <see cref="Changed"/> so containers and callers can refresh derived values.
+	/// Notifies the owning layer that this node changed, which walks up to the root blend and
+	/// invalidates every cached value on the way.
 	/// </summary>
-	protected void OnChanged()
+	protected internal virtual void Invalidate()
 	{
-		Changed?.Invoke(this, EventArgs.Empty);
+		ParentLayer?.Invalidate();
 	}
 }

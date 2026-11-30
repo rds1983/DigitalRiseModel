@@ -243,9 +243,10 @@ Interpolation is stored per component, so a channel can step its translation whi
 
 `AnimationBlendNode` has no public layer collection. Its layers are managed through `LayersCount`,
 `GetLayer(int layerIndex)`, `AddLayer(AnimationBlendLayer layer)`, `RemoveLayer(int layerIndex)` and
-`RemoveAllLayers()`, which keeps the node able to watch each layer. Layers blend in the order they
-are added, and changing a layer (its weight, offset or flags, or its node) refreshes the blend's
-`Duration` on the next access.
+`RemoveAllLayers()`. The node and layer link back to their owners (`ParentNode`, `ParentLayer`), so a
+change anywhere in the tree walks up to the root and invalidates each blend's cached `Duration`,
+which is rebuilt on the next access. A node or layer belongs to one owner at a time; adding it to a
+second one throws.
 
 Each layer is constructed with an `AnimationTreeNode` or an `AnimationClip` (wrapped in an
 `AnimationClipNode`) and holds:
