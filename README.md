@@ -1,3 +1,8 @@
+[![NuGet](https://img.shields.io/nuget/v/DigitalRiseModel.MonoGame.svg)](https://www.nuget.org/packages/DigitalRiseModel.MonoGame/)
+[![Build & Publish Beta](https://github.com/rds1983/DigitalRiseModel/actions/workflows/build-and-publish-beta.yml/badge.svg)](https://github.com/rds1983/DigitalRiseModel/actions/workflows/build-and-publish-beta.yml)
+[![Chat](https://img.shields.io/discord/628186029488340992.svg)](https://discord.gg/ZeHxhCY)
+
+
 # DigitalRiseModel.MonoGame
 
 Data-only 3D model library for **MonoGame** on **.NET 8**. Provides XNA-shaped `DrModel`, `DrModelBone`, `DrModelMesh`, `DrModelMeshPart`, materials, skins, animation clips and model instances. It does not render; draw calls belong to your renderer.
