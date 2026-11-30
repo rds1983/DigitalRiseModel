@@ -159,12 +159,10 @@ lower-body one, such as aiming or swinging a weapon while the legs keep running.
 bone filter so they target different bones instead of averaging over the same ones:
 
 ```csharp
-// A bone's subtree, and everything outside it. The lower body here is the two leg chains; the
-// hips are left out because their subtree also contains the spine.
-var lowerBody = new HashSet<int>();
-lowerBody.UnionWith(model.CreateBoneFilter("mixamorig:LeftUpLeg")!);
-lowerBody.UnionWith(model.CreateBoneFilter("mixamorig:RightUpLeg")!);
-HashSet<int> upperBody = model.CreateInverseBoneFilter(lowerBody);
+// The spine subtree is exactly the upper body: spine, arms, hands and head. Everything outside it
+// is the hips and legs. Do not anchor this on the hips, whose subtree also contains the spine.
+HashSet<int> upperBody = model.CreateBoneFilter("mixamorig:Spine")!;
+HashSet<int> lowerBody = model.CreateInverseBoneFilter(upperBody);
 
 var lower = new AnimationBlendLayer(runClip) { Flags = AnimationFlags.Loop };
 lower.AddToBoneFilter(lowerBody);

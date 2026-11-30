@@ -40,8 +40,8 @@ Instructions for AI agents working in this repository.
 
 - Evaluated live every frame: `AnimationTreeNode` → `AnimationClipNode` (leaf) or `AnimationBlendNode` (branch of `AnimationBlendLayer`s).
 - A node and a layer each have exactly one owner; adding to a second throws.
-- Invalidation flows through parent links (`AnimationTreeNode.ParentLayer`, `AnimationBlendLayer.ParentNode`), not events. Keep it that way.
-- Nodes carry no name; derive a label from the node type.
+- Invalidate through parent links (`AnimationTreeNode.ParentLayer`, `AnimationBlendLayer.ParentNode`); do not add change events.
+- Nodes have no name; derive any label from the node type.
 - One reused internal `AnimationContext` accumulates the whole tree; nested layer weights multiply downward.
 - `AnimationController.CurrentTree` is the live tree (the fade blend while crossing); `PendingTree` is where playback settles. Compare against `PendingTree` when asking whether something is already playing, or a per-frame `Crossfade` restarts the blend.
 
@@ -50,7 +50,7 @@ Instructions for AI agents working in this repository.
 - Effects must stay Shader Model 3.0 (`vs_3_0`/`ps_3_0`).
 - Linearize sRGB base-color and emissive textures only; normal, metallic-roughness and occlusion stay linear. Shaders output linear HDR — exposure, ACES and gamma belong to the post pass.
 - Debug views bypass tone mapping, so their brightness is not representative.
-- IBL uses cubemaps; an equirectangular path reintroduces a reflection seam.
+- IBL uses cubemaps; equirectangular sampling shows a reflection seam.
 - PBR variants come from one macro-driven `Pbr.fx`; asset names encode the sorted define list and are cached by feature bitmask. Declare texture samplers with `sampler_state` in the effect.
 - MGCB does not prune stale `.xnb`; delete `Content/bin`, `Content/obj` and the output `Content` folder after renaming effect outputs.
 - Myra UI: edit `.xmmp`, regenerate with `myra-export`, never hand-edit `*.Generated.cs`.
@@ -61,7 +61,7 @@ Instructions for AI agents working in this repository.
 ## Samples
 
 - Samples reference the library project and must compile and run against the current API.
-- `Samples/Character` layers actions as upper-body layers over the run/idle legs so they work while moving; a jump cancels an action. `Scene` owns scene state behind a `Draw(Renderer)` entry point and `Renderer` stays scene-agnostic.
+- `Samples/Character` layers actions as upper-body layers over the run/idle legs so they work while moving; a jump cancels an action. The upper body is the `mixamorig:Spine` subtree (spine, arms, hands, head) and the lower body is its complement. Do not anchor the upper body on the hips: their subtree contains the spine, so it covers nearly the whole rig. `Scene` owns scene state behind a `Draw(Renderer)` entry point and `Renderer` stays scene-agnostic.
 - `Samples/Shared/CommandLineOptions.cs` and `ScreenshotWriter.cs` are link-included. `--screenshot`, `--frame`, `--yaw`, `--pitch`, `--distance` and `--help` exist for automated capture and stay undocumented publicly.
 - Regenerate doc screenshots with the samples, e.g.
   `dotnet run --project Samples/Character -- --screenshot docfx/articles/images/samples-character.png --frame 12`

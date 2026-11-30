@@ -27,8 +27,8 @@ Full documentation, including API reference, is published at **https://rds1983.g
 | Library | 42 | 6,830 | 4,318 | 194.1 KB |
 | Unit tests | 21 | 5,095 | 4,040 | 141.5 KB |
 | Viewer | 20 | 3,260 | 2,604 | 87.0 KB |
-| Samples | 17 | 2,871 | 1,925 | 78.1 KB |
-| **Total** | **100** | **18,056** | **12,887** | **500.7 KB** |
+| Samples | 17 | 2,823 | 1,892 | 77.5 KB |
+| **Total** | **100** | **18,008** | **12,854** | **500.2 KB** |
 
 27 public types, 375 tests.
 
