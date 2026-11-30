@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write  # enable GitHub OIDC token issuance for this job  
 
 concurrency:
   group: nuget-publish
