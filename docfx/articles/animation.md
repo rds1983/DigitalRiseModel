@@ -128,25 +128,29 @@ This is the same work the controller does. It is useful when you need blending, 
 
 ### How do I blend or layer clips?
 
-Blending uses an animation tree. A tree is evaluated on demand at a time; the controller only
-advances time and asks the tree for a pose. There are two node kinds:
+Build a blend by adding layers. Blending uses an animation tree: a tree is evaluated on demand at a
+time, and the controller only advances time and asks the tree for a pose. There are two node kinds:
 
 - `AnimationClipNode` wraps one `AnimationClip` — the leaf.
-- `AnimationBlendNode` holds a list of `AnimationBlendLayer` values and combines them — the branch.
+- `AnimationBlendNode` holds the layers and combines them — the branch.
 
 ```csharp
 var blended = new AnimationBlendNode();
-blended.Layers.Add(new AnimationBlendLayer(runClip) { Weight = 0.5f });
-blended.Layers.Add(new AnimationBlendLayer(walkClip) { Weight = 0.5f });
+blended.AddLayer(new AnimationBlendLayer(runClip) { Weight = 0.5f });
+blended.AddLayer(new AnimationBlendLayer(walkClip) { Weight = 0.5f });
 
 animation.Play(blended);
 ```
 
 `AnimationBlendLayer` takes either an `AnimationClip` (wrapped in a node for you) or any
-`AnimationTreeNode`, so a layer can also wrap another blend node. Each layer defaults to `Weight`
-1, so two layers blend evenly. Poses for the same bone are averaged by `Weight`: translation and
-scale interpolate linearly, rotation uses spherical interpolation. A layer with `Weight` 0
-contributes nothing, so weight is the simplest way to fade one animation in and out.
+`AnimationTreeNode`, so a layer can also wrap another blend node. Layers are read and changed through
+`LayersCount`, `GetLayer(int)`, `AddLayer(...)` and `RemoveLayer(int)` rather than an exposed
+collection, so the node can watch each layer and keep its `Duration` up to date.
+
+Each layer defaults to `Weight` 1, so two layers blend evenly. Poses for the same bone are averaged
+by `Weight`: translation and scale interpolate linearly, rotation uses spherical interpolation. A
+layer with `Weight` 0 contributes nothing, so weight is the simplest way to fade one animation in
+and out.
 
 #### How do I blend only part of the body?
 
@@ -166,8 +170,8 @@ upper.AddToBoneFilter(leftArmBone);
 upper.AddToBoneFilter(rightArmBone);
 
 var blended = new AnimationBlendNode();
-blended.Layers.Add(lower);
-blended.Layers.Add(upper);
+blended.AddLayer(lower);
+blended.AddLayer(upper);
 animation.Play(blended);
 ```
 
@@ -237,14 +241,18 @@ Interpolation is stored per component, so a channel can step its translation whi
 
 ### AnimationBlendNode and AnimationBlendLayer
 
-`AnimationBlendNode.Layers` is a `List<AnimationBlendLayer>` in the order the layers are blended.
+`AnimationBlendNode` has no public layer collection. Its layers are managed through `LayersCount`,
+`GetLayer(int layerIndex)`, `AddLayer(AnimationBlendLayer layer)`, `RemoveLayer(int layerIndex)` and
+`RemoveAllLayers()`, which keeps the node able to watch each layer. Layers blend in the order they
+are added, and changing a layer (its weight, offset or flags, or its node) refreshes the blend's
+`Duration` on the next access.
+
 Each layer is constructed with an `AnimationTreeNode` or an `AnimationClip` (wrapped in an
 `AnimationClipNode`) and holds:
 
 | Member | Meaning |
 | --- | --- |
 | `Node` | The `AnimationTreeNode` this layer evaluates. Set in the constructor. |
-| `Name` | The layer's name for display. Defaults to the node's name; set it to tell layers over the same node apart. |
 | `Weight` | Contribution to the blend. Non-negative; defaults to 1. |
 | `TimeOffset` | Time added to the sampling time. Defaults to zero. |
 | `Flags` | `AnimationFlags` that map the layer's time onto its node. Defaults to `None`. |

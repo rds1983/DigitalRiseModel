@@ -13,10 +13,11 @@ namespace DigitalRiseModel.Animation;
 public abstract class AnimationTreeNode
 {
 	/// <summary>
-	/// Gets the node name. A clip node reports its clip's name; a blend node joins its layer
-	/// names, or is empty when it has no layers.
+	/// Occurs when <see cref="Duration"/> may have changed. A node raises it when its inputs
+	/// change, and a container such as an <see cref="AnimationBlendLayer"/> forwards it so a parent
+	/// blend can refresh its own cached duration.
 	/// </summary>
-	public abstract string Name { get; }
+	public event EventHandler? Changed;
 
 	/// <summary>
 	/// Gets the duration of this node in seconds.
@@ -31,4 +32,12 @@ public abstract class AnimationTreeNode
 	/// <param name="writer">The receiver of the bone poses.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
 	public abstract void Evaluate(TimeSpan time, IAnimationPoseWriter writer);
+
+	/// <summary>
+	/// Raises <see cref="Changed"/> so containers and callers can refresh derived values.
+	/// </summary>
+	protected void OnChanged()
+	{
+		Changed?.Invoke(this, EventArgs.Empty);
+	}
 }

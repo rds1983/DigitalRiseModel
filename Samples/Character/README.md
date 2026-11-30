@@ -27,7 +27,7 @@ the camera responds immediately.
 - Building the ground field with `MeshPrimitives.CreatePlaneLines`.
 - Applying the character's position and facing to the root bone *after* the controller samples the clip, so movement and animation compose.
 - Rendering with stock MonoGame effects only, through a `BeginFrame`/`Draw`/`EndFrame` renderer.
-- Myra controls, stats and animation-tree panels, set up the same way as the viewer's UI. The tree panel is built in code with a `TreeView` (MyraPad cannot create one); each row stacks the node's name above its progress bar, and a crossfade appears as the blend of the outgoing and incoming clips.
+- Myra controls, stats and animation-tree panels, set up the same way as the viewer's UI. The tree panel is built in code with a `TreeView` (MyraPad cannot create one); each row stacks a label (the clip name, or "Blend" for a blend) above its progress bar, and a crossfade appears as the blend of the outgoing and incoming clips.
 
 ## Code map
 

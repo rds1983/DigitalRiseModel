@@ -105,8 +105,9 @@ namespace Character.UI
 
 			if (node is AnimationBlendNode blend)
 			{
-				foreach (AnimationBlendLayer layer in blend.Layers)
+				for (int i = 0; i < blend.LayersCount; i++)
 				{
+					AnimationBlendLayer layer = blend.GetLayer(i);
 					SetTime(layer.Node, layer.MapTime(time), ref index);
 				}
 			}
@@ -148,7 +149,7 @@ namespace Character.UI
 		/// </summary>
 		private void AddNode(ITreeViewNode parent, AnimationTreeNode node)
 		{
-			var row = new Row(node.Name, node.Duration);
+			var row = new Row(GetLabel(node), node.Duration);
 			_rows.Add(row);
 
 			TreeViewNode treeNode = parent.AddSubNode(row.Content);
@@ -156,11 +157,20 @@ namespace Character.UI
 
 			if (node is AnimationBlendNode blend)
 			{
-				foreach (AnimationBlendLayer layer in blend.Layers)
+				for (int i = 0; i < blend.LayersCount; i++)
 				{
-					AddNode(treeNode, layer.Node);
+					AddNode(treeNode, blend.GetLayer(i).Node);
 				}
 			}
+		}
+
+		/// <summary>
+		/// Gets the label to show for a node: its clip's name for a clip, or "Blend" for a blend.
+		/// The animation tree carries no names, so the panel derives the label from the node type.
+		/// </summary>
+		private static string GetLabel(AnimationTreeNode node)
+		{
+			return node is AnimationClipNode clip ? clip.Clip.Name : "Blend";
 		}
 	}
 }

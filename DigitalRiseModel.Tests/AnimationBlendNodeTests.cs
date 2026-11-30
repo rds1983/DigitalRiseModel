@@ -10,24 +10,131 @@ public sealed class AnimationBlendNodeTests
 	{
 		var node = new AnimationBlendNode();
 
-		Assert.Empty(node.Layers);
+		Assert.Equal(0, node.LayersCount);
 	}
 
 	[Fact]
-	public void Name_EmptyLayers_ReturnsEmptyString()
+	public void GetLayer_OutOfRange_ThrowsArgumentOutOfRangeException()
 	{
 		var node = new AnimationBlendNode();
 
-		Assert.Equal(string.Empty, node.Name);
+		Assert.Throws<ArgumentOutOfRangeException>(() => node.GetLayer(0));
+		Assert.Throws<ArgumentOutOfRangeException>(() => node.GetLayer(-1));
 	}
 
 	[Fact]
-	public void Name_ReturnsFirstLayerNodeName_WhenSingleLayer()
+	public void AddLayer_NullLayer_ThrowsArgumentNullException()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("First")));
 
-		Assert.Equal("First", node.Name);
+		Assert.Throws<ArgumentNullException>(() => node.AddLayer(null!));
+	}
+
+	[Fact]
+	public void GetLayer_ReturnsLayersInAddOrder()
+	{
+		var node = new AnimationBlendNode();
+		var first = new AnimationBlendLayer(CreateNode("First"));
+		var second = new AnimationBlendLayer(CreateNode("Second"));
+
+		node.AddLayer(first);
+		node.AddLayer(second);
+
+		Assert.Equal(2, node.LayersCount);
+		Assert.Same(first, node.GetLayer(0));
+		Assert.Same(second, node.GetLayer(1));
+		Assert.Throws<ArgumentOutOfRangeException>(() => node.GetLayer(2));
+	}
+
+	[Fact]
+	public void RemoveLayer_RemovesAtTheIndex()
+	{
+		var node = new AnimationBlendNode();
+		var first = new AnimationBlendLayer(CreateNode("First"));
+		var second = new AnimationBlendLayer(CreateNode("Second"));
+		node.AddLayer(first);
+		node.AddLayer(second);
+
+		node.RemoveLayer(0);
+
+		Assert.Equal(1, node.LayersCount);
+		Assert.Same(second, node.GetLayer(0));
+	}
+
+	[Fact]
+	public void RemoveLayer_OutOfRange_ThrowsArgumentOutOfRangeException()
+	{
+		var node = new AnimationBlendNode();
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Only")));
+
+		Assert.Throws<ArgumentOutOfRangeException>(() => node.RemoveLayer(1));
+		Assert.Throws<ArgumentOutOfRangeException>(() => node.RemoveLayer(-1));
+	}
+
+	[Fact]
+	public void RemoveLayer_UnsubscribesFromLayerChanges()
+	{
+		var node = new AnimationBlendNode();
+		var layer = new AnimationBlendLayer(CreateNode("Run"));
+		node.AddLayer(layer);
+		node.RemoveLayer(0);
+
+		// The removed layer must no longer reach the blend, or it would keep the cache dirty.
+		layer.TimeOffset = TimeSpan.FromSeconds(5);
+
+		Assert.Equal(0f, node.Duration);
+	}
+
+	[Fact]
+	public void RemoveAllLayers_EmptiesTheBlend()
+	{
+		var node = new AnimationBlendNode();
+		node.AddLayer(new AnimationBlendLayer(CreateNode("First")));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Second")));
+		Assert.Equal(2, node.LayersCount);
+
+		node.RemoveAllLayers();
+
+		Assert.Equal(0, node.LayersCount);
+		Assert.Equal(0f, node.Duration);
+	}
+
+	[Fact]
+	public void RemoveAllLayers_UnsubscribesFromLayers()
+	{
+		var node = new AnimationBlendNode();
+		var layer = new AnimationBlendLayer(CreateNode("Run"));
+		node.AddLayer(layer);
+		node.RemoveAllLayers();
+
+		// A removed layer must no longer reach the blend.
+		layer.TimeOffset = TimeSpan.FromSeconds(5);
+
+		Assert.Equal(0f, node.Duration);
+	}
+
+	[Fact]
+	public void RemoveAllLayers_WithoutLayers_DoesNothing()
+	{
+		var node = new AnimationBlendNode();
+
+		node.RemoveAllLayers();
+
+		Assert.Equal(0, node.LayersCount);
+		Assert.Equal(0f, node.Duration);
+	}
+
+	[Fact]
+	public void RemoveAllLayers_AllowsAddingAgain()
+	{
+		var node = new AnimationBlendNode();
+		node.AddLayer(new AnimationBlendLayer(CreateNode("First", duration: 1f)));
+		node.RemoveAllLayers();
+
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Second", duration: 2f)));
+
+		Assert.Equal(1, node.LayersCount);
+		Assert.Equal(2f, node.Duration);
 	}
 
 	[Fact]
@@ -42,8 +149,8 @@ public sealed class AnimationBlendNodeTests
 	public void Duration_ReturnsLongestLayerNode()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Short", duration: 0.5f)));
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Long", duration: 2f)));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Short", duration: 0.5f)));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Long", duration: 2f)));
 
 		Assert.Equal(2f, node.Duration);
 	}
@@ -52,7 +159,7 @@ public sealed class AnimationBlendNodeTests
 	public void Duration_IncludesTimeOffset()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Only", duration: 1f))
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Only", duration: 1f))
 		{
 			TimeOffset = TimeSpan.FromSeconds(2)
 		});
@@ -64,8 +171,8 @@ public sealed class AnimationBlendNodeTests
 	public void Evaluate_OneChannelPerAnimatedBone()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("First", channels: [CreateChannel(1, 2f)])));
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Second", channels: [CreateChannel(2, 3f)])));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("First", channels: [CreateChannel(1, 2f)])));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Second", channels: [CreateChannel(2, 3f)])));
 
 		var poses = Evaluate(node, 0.5f);
 
@@ -81,8 +188,8 @@ public sealed class AnimationBlendNodeTests
 	{
 		// Both layers animate bone 1 at the same time; the weights average their poses.
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Left", channels: [CreateChannel(1, 0f)])) { Weight = 0.75f });
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Right", channels: [CreateChannel(1, 10f)])) { Weight = 0.25f });
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Left", channels: [CreateChannel(1, 0f)])) { Weight = 0.75f });
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Right", channels: [CreateChannel(1, 10f)])) { Weight = 0.25f });
 
 		var poses = Evaluate(node, 0.5f);
 
@@ -95,8 +202,8 @@ public sealed class AnimationBlendNodeTests
 	public void Evaluate_WeightZeroLayersAreIgnored()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Left", channels: [CreateChannel(1, 0f)])));
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Right", channels: [CreateChannel(1, 10f)])) { Weight = 0f });
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Left", channels: [CreateChannel(1, 0f)])));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Right", channels: [CreateChannel(1, 10f)])) { Weight = 0f });
 
 		var poses = Evaluate(node, 0.5f);
 
@@ -113,7 +220,7 @@ public sealed class AnimationBlendNodeTests
 		layer.AddToBoneFilter(2);
 
 		var node = new AnimationBlendNode();
-		node.Layers.Add(layer);
+		node.AddLayer(layer);
 
 		var poses = Evaluate(node, 0f);
 
@@ -124,7 +231,7 @@ public sealed class AnimationBlendNodeTests
 	public void Evaluate_TimeOffsetPlacesNodeOnTimeline()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Offset", channels: [CreateChannel(1, 4f)]))
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Offset", channels: [CreateChannel(1, 4f)]))
 		{
 			TimeOffset = TimeSpan.FromSeconds(1)
 		});
@@ -138,7 +245,7 @@ public sealed class AnimationBlendNodeTests
 	public void Evaluate_PlayBackwardsReversesLayer()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Reverse", channels: [CreateChannel(1, 4f)]))
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Reverse", channels: [CreateChannel(1, 4f)]))
 		{
 			Flags = AnimationFlags.PlayBackwards
 		});
@@ -152,11 +259,11 @@ public sealed class AnimationBlendNodeTests
 	public void Evaluate_LoopFlagRepeatsLayerPastItsClipEnd()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Loop", duration: 0.5f, channels: [CreateChannel(1, 4f, endSeconds: 0.5f)]))
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Loop", duration: 0.5f, channels: [CreateChannel(1, 4f, endSeconds: 0.5f)]))
 		{
 			Flags = AnimationFlags.Loop
 		});
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Length", duration: 2f)));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Length", duration: 2f)));
 
 		Assert.Equal(2f, node.Duration);
 
@@ -172,7 +279,7 @@ public sealed class AnimationBlendNodeTests
 	{
 		var layer = new AnimationBlendLayer(CreateNode("Animated", channels: [CreateChannel(1, 4f)]));
 		var node = new AnimationBlendNode();
-		node.Layers.Add(layer);
+		node.AddLayer(layer);
 		Assert.Contains(1, Evaluate(node, 0f).Keys);
 
 		layer.Weight = 0f;
@@ -185,7 +292,7 @@ public sealed class AnimationBlendNodeTests
 	{
 		var layer = new AnimationBlendLayer(CreateNode("Layer", channels: [CreateChannel(1, 4f)]));
 		var node = new AnimationBlendNode();
-		node.Layers.Add(layer);
+		node.AddLayer(layer);
 		Assert.Contains(1, Evaluate(node, 0f).Keys);
 
 		layer.AddToBoneFilter(99);
@@ -200,11 +307,11 @@ public sealed class AnimationBlendNodeTests
 	{
 		// A blend inside a blend: the inner node owns one bone and the outer adds another.
 		var inner = new AnimationBlendNode();
-		inner.Layers.Add(new AnimationBlendLayer(CreateNode("Inner", channels: [CreateChannel(1, 2f)])));
+		inner.AddLayer(new AnimationBlendLayer(CreateNode("Inner", channels: [CreateChannel(1, 2f)])));
 
 		var outer = new AnimationBlendNode();
-		outer.Layers.Add(new AnimationBlendLayer(inner));
-		outer.Layers.Add(new AnimationBlendLayer(CreateNode("Outer", channels: [CreateChannel(2, 3f)])));
+		outer.AddLayer(new AnimationBlendLayer(inner));
+		outer.AddLayer(new AnimationBlendLayer(CreateNode("Outer", channels: [CreateChannel(2, 3f)])));
 
 		var poses = Evaluate(outer, 0.5f);
 
@@ -213,32 +320,66 @@ public sealed class AnimationBlendNodeTests
 	}
 
 	[Fact]
-	public void AnimationClipNode_ReportsClipNameAndDuration()
+	public void AnimationClipNode_ReportsDuration()
 	{
 		var node = new AnimationClipNode(CreateClip("Move", 1.5f));
 
-		Assert.Equal("Move", node.Name);
 		Assert.Equal(1.5f, node.Duration);
 	}
 
 	[Fact]
-	public void Name_JoinsLayerNames()
+	public void Duration_RecomputedAfterAddingLongerLayer()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Run")));
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("SlashGreatSword")));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Short", duration: 0.5f)));
+		Assert.Equal(0.5f, node.Duration);
 
-		Assert.Equal("Run + SlashGreatSword", node.Name);
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Long", duration: 3f)));
+
+		Assert.Equal(3f, node.Duration);
 	}
 
 	[Fact]
-	public void Name_UsesLayerNameOverride()
+	public void Duration_RecomputedAfterRemovingLayer()
 	{
 		var node = new AnimationBlendNode();
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Run")) { Name = "Legs" });
-		node.Layers.Add(new AnimationBlendLayer(CreateNode("Slash")));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Short", duration: 0.5f)));
+		node.AddLayer(new AnimationBlendLayer(CreateNode("Long", duration: 3f)));
+		Assert.Equal(3f, node.Duration);
 
-		Assert.Equal("Legs + Slash", node.Name);
+		node.RemoveLayer(1);
+
+		Assert.Equal(0.5f, node.Duration);
+	}
+
+	[Fact]
+	public void Duration_RecomputedWhenLayerOffsetChanges()
+	{
+		var node = new AnimationBlendNode();
+		var layer = new AnimationBlendLayer(CreateNode("Layer", duration: 1f));
+		node.AddLayer(layer);
+		Assert.Equal(1f, node.Duration);
+
+		layer.TimeOffset = TimeSpan.FromSeconds(2);
+
+		Assert.Equal(3f, node.Duration);
+	}
+
+	[Fact]
+	public void Duration_RecomputedWhenNestedBlendDurationChanges()
+	{
+		// A blend nested in a layer must propagate its own duration change up through the layer.
+		var inner = new AnimationBlendNode();
+		var innerLayer = new AnimationBlendLayer(CreateNode("Inner", duration: 1f));
+		inner.AddLayer(innerLayer);
+
+		var outer = new AnimationBlendNode();
+		outer.AddLayer(new AnimationBlendLayer(inner));
+		Assert.Equal(1f, outer.Duration);
+
+		innerLayer.TimeOffset = TimeSpan.FromSeconds(2);
+
+		Assert.Equal(3f, outer.Duration);
 	}
 
 	private static Dictionary<int, SrtTransform> Evaluate(AnimationTreeNode node, float seconds)

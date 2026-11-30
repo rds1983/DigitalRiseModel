@@ -33,8 +33,8 @@ public sealed class AnimationBlendLayerTests
 		var fromClip = new AnimationBlendLayer(clip);
 		var fromNode = new AnimationBlendLayer(new AnimationClipNode(clip));
 
-		Assert.Equal(fromNode.Node.Name, fromClip.Node.Name);
 		Assert.Equal(fromNode.Node.Duration, fromClip.Node.Duration);
+		Assert.Equal(fromNode.MapTime(TimeSpan.FromSeconds(0.25)), fromClip.MapTime(TimeSpan.FromSeconds(0.25)));
 	}
 
 	[Fact]
@@ -136,17 +136,11 @@ public sealed class AnimationBlendLayerTests
 	}
 
 	[Fact]
-	public void AddToBoneFilter_Duplicate_DoesNothing()
+	public void AddToBoneFilter_Duplicate_RaisesChangedOnce()
 	{
 		var layer = new AnimationBlendLayer(CreateNode());
 		int raised = 0;
-		layer.PropertyChanged += (_, e) =>
-		{
-			if (e.PropertyName == AnimationBlendLayer.BoneFilterPropertyName)
-			{
-				raised++;
-			}
-		};
+		layer.Changed += (_, _) => raised++;
 
 		layer.AddToBoneFilter(4);
 		layer.AddToBoneFilter(4);
@@ -155,15 +149,15 @@ public sealed class AnimationBlendLayerTests
 	}
 
 	[Fact]
-	public void AddToBoneFilter_RaisesPropertyChanged()
+	public void AddToBoneFilter_RaisesChanged()
 	{
 		var layer = new AnimationBlendLayer(CreateNode());
-		string? name = null;
-		layer.PropertyChanged += (_, e) => name = e.PropertyName;
+		bool raised = false;
+		layer.Changed += (_, _) => raised = true;
 
 		layer.AddToBoneFilter(4);
 
-		Assert.Equal(AnimationBlendLayer.BoneFilterPropertyName, name);
+		Assert.True(raised);
 	}
 
 	[Fact]
@@ -178,24 +172,24 @@ public sealed class AnimationBlendLayerTests
 	}
 
 	[Fact]
-	public void ClearBoneFilter_RaisesPropertyChanged_WhenFilterExists()
+	public void ClearBoneFilter_RaisesChanged_WhenFilterExists()
 	{
 		var layer = new AnimationBlendLayer(CreateNode());
 		layer.AddToBoneFilter(4);
-		string? name = null;
-		layer.PropertyChanged += (_, e) => name = e.PropertyName;
+		bool raised = false;
+		layer.Changed += (_, _) => raised = true;
 
 		layer.ClearBoneFilter();
 
-		Assert.Equal(AnimationBlendLayer.BoneFilterPropertyName, name);
+		Assert.True(raised);
 	}
 
 	[Fact]
-	public void ClearBoneFilter_WithoutFilter_DoesNotRaisePropertyChanged()
+	public void ClearBoneFilter_WithoutFilter_DoesNotRaiseChanged()
 	{
 		var layer = new AnimationBlendLayer(CreateNode());
 		bool raised = false;
-		layer.PropertyChanged += (_, _) => raised = true;
+		layer.Changed += (_, _) => raised = true;
 
 		layer.ClearBoneFilter();
 
@@ -252,54 +246,6 @@ public sealed class AnimationBlendLayerTests
 
 		Assert.Equal(2f, layer.MapTime(TimeSpan.FromSeconds(0f)).TotalSeconds, 0.0001f);
 		Assert.Equal(0f, layer.MapTime(TimeSpan.FromSeconds(2f)).TotalSeconds, 0.0001f);
-	}
-
-	[Fact]
-	public void Name_DefaultsToNodeName()
-	{
-		var layer = new AnimationBlendLayer(CreateClip("Run"));
-
-		Assert.Equal("Run", layer.Name);
-	}
-
-	[Fact]
-	public void Name_CanBeOverridden()
-	{
-		var layer = new AnimationBlendLayer(CreateClip("Run")) { Name = "Locomotion" };
-
-		Assert.Equal("Locomotion", layer.Name);
-	}
-
-	[Fact]
-	public void Name_SettingToEmptyFallsBackToNodeName()
-	{
-		var layer = new AnimationBlendLayer(CreateClip("Run")) { Name = "Custom" };
-
-		layer.Name = string.Empty;
-
-		Assert.Equal("Run", layer.Name);
-	}
-
-	[Fact]
-	public void Name_SettingToNullFallsBackToNodeName()
-	{
-		var layer = new AnimationBlendLayer(CreateClip("Run")) { Name = "Custom" };
-
-		layer.Name = null!;
-
-		Assert.Equal("Run", layer.Name);
-	}
-
-	[Fact]
-	public void Name_ChangeRaisesPropertyChanged()
-	{
-		var layer = new AnimationBlendLayer(CreateClip("Run"));
-		string? changed = null;
-		layer.PropertyChanged += (_, e) => changed = e.PropertyName;
-
-		layer.Name = "Custom";
-
-		Assert.Equal(nameof(AnimationBlendLayer.Name), changed);
 	}
 
 	private static AnimationTreeNode CreateNode()

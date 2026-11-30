@@ -341,8 +341,8 @@ internal sealed class CharacterGame : Game
 		}
 
 		var blended = new AnimationBlendNode();
-		blended.Layers.Add(baseLayer);
-		blended.Layers.Add(actionLayer);
+		blended.AddLayer(baseLayer);
+		blended.AddLayer(actionLayer);
 
 		return blended;
 	}

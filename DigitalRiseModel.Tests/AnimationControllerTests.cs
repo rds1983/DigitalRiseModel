@@ -30,7 +30,7 @@ public sealed class AnimationControllerTests
 		controller.Update(TimeSpan.FromMilliseconds(500));
 
 		Assert.False(controller.Play("Missing"));
-		Assert.Equal("Move", controller.CurrentTree!.Name);
+		Assert.Equal("Move", ((AnimationClipNode)controller.CurrentTree!).Clip.Name);
 		Assert.Equal(TimeSpan.FromMilliseconds(500), controller.Time);
 	}
 
@@ -51,7 +51,7 @@ public sealed class AnimationControllerTests
 
 		Assert.True(controller.Play("Move"));
 
-		Assert.Equal("Move", controller.CurrentTree!.Name);
+		Assert.Equal("Move", ((AnimationClipNode)controller.CurrentTree!).Clip.Name);
 		Assert.True(controller.IsPlaying);
 		Assert.Equal(TimeSpan.Zero, controller.Time);
 		Assert.Equal(Matrix.Identity, instance.GetLocalTransform(0));
@@ -351,7 +351,7 @@ public sealed class AnimationControllerTests
 		controller.Play("Move");
 
 		Assert.False(controller.Crossfade("Missing", TimeSpan.FromMilliseconds(200)));
-		Assert.Equal("Move", controller.CurrentTree!.Name);
+		Assert.Equal("Move", ((AnimationClipNode)controller.CurrentTree!).Clip.Name);
 		Assert.False(controller.IsCrossfading);
 	}
 
@@ -372,7 +372,7 @@ public sealed class AnimationControllerTests
 
 		controller.Crossfade("Move", TimeSpan.FromMilliseconds(200));
 
-		Assert.Equal("Move", controller.CurrentTree!.Name);
+		Assert.Equal("Move", ((AnimationClipNode)controller.CurrentTree!).Clip.Name);
 		Assert.False(controller.IsCrossfading);
 		Assert.Equal(Matrix.Identity, instance.GetLocalTransform(1));
 	}
@@ -386,7 +386,7 @@ public sealed class AnimationControllerTests
 
 		controller.Crossfade("Other", TimeSpan.Zero);
 
-		Assert.Equal("Other", controller.CurrentTree!.Name);
+		Assert.Equal("Other", ((AnimationClipNode)controller.CurrentTree!).Clip.Name);
 		Assert.False(controller.IsCrossfading);
 		Assert.Equal(TimeSpan.Zero, controller.Time);
 	}
@@ -630,7 +630,7 @@ public sealed class AnimationControllerTests
 		controller.Update(TimeSpan.FromMilliseconds(400));
 
 		Assert.False(controller.IsCrossfading);
-		Assert.Equal("Other", controller.CurrentTree!.Name);
+		Assert.Equal("Other", ((AnimationClipNode)controller.CurrentTree!).Clip.Name);
 
 		// Once complete the incoming clip owns the pose outright.
 		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
@@ -687,13 +687,12 @@ public sealed class AnimationControllerTests
 		var controller = new AnimationController(instance);
 
 		var blended = new AnimationBlendNode();
-		blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["ChildOnly"])));
-		blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["Move"])));
+		blended.AddLayer(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["ChildOnly"])));
+		blended.AddLayer(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["Move"])));
 
 		controller.Play(blended);
 
 		Assert.Same(blended, controller.CurrentTree);
-		Assert.Equal("ChildOnly + Move", controller.CurrentTree!.Name);
 		Assert.Equal(1f, controller.CurrentTree!.Duration);
 
 		// Both clips animate different bones, so playing the blend applies both poses.
@@ -712,10 +711,10 @@ public sealed class AnimationControllerTests
 		// "Move" owns bone 1, "Other" also owns bone 1; filtering "Other" to bone 0 keeps bone 1
 		// from Move.
 		var blended = new AnimationBlendNode();
-		blended.Layers.Add(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["Move"])));
+		blended.AddLayer(new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["Move"])));
 		var other = new AnimationBlendLayer(new AnimationClipNode(instance.Model.Animations["Other"]));
 		other.AddToBoneFilter(0);
-		blended.Layers.Add(other);
+		blended.AddLayer(other);
 
 		controller.Play(blended);
 		controller.Update(TimeSpan.FromMilliseconds(500));
@@ -760,7 +759,7 @@ public sealed class AnimationControllerTests
 		Assert.False(controller.IsCrossfading);
 
 		// Once the blend ends the current tree is the incoming clip, which owns the pose outright.
-		Assert.Equal("Other", controller.CurrentTree!.Name);
+		Assert.Equal("Other", ((AnimationClipNode)controller.CurrentTree!).Clip.Name);
 		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
 	}
 
@@ -880,7 +879,7 @@ public sealed class AnimationControllerTests
 		controller.Update(TimeSpan.FromMilliseconds(400));
 
 		Assert.False(controller.IsCrossfading);
-		Assert.Equal("Other", controller.CurrentTree!.Name);
+		Assert.Equal("Other", ((AnimationClipNode)controller.CurrentTree!).Clip.Name);
 		Assert.Equal(4f, instance.GetLocalTransform(1).Translation.X);
 	}
 

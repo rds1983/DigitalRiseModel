@@ -13,7 +13,6 @@ public sealed class AnimationClipNodeTests
 		var node = new AnimationClipNode(clip);
 
 		Assert.Same(clip, node.Clip);
-		Assert.Equal("Run", node.Name);
 		Assert.Equal(1f, node.Duration);
 	}
 
@@ -94,7 +93,7 @@ public sealed class AnimationClipNodeTests
 		var node = new AnimationClipNode(clip) { Flags = AnimationFlags.PlayBackwards };
 
 		var blend = new AnimationBlendNode();
-		blend.Layers.Add(new AnimationBlendLayer(clip) { Flags = AnimationFlags.PlayBackwards });
+		blend.AddLayer(new AnimationBlendLayer(clip) { Flags = AnimationFlags.PlayBackwards });
 
 		TimeSpan time = TimeSpan.FromMilliseconds(300);
 		Assert.Equal(

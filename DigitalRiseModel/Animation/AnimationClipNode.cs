@@ -52,9 +52,6 @@ public sealed class AnimationClipNode : AnimationTreeNode
 	}
 
 	/// <inheritdoc />
-	public override string Name => Clip.Name;
-
-	/// <inheritdoc />
 	public override float Duration => Clip.Duration;
 
 	/// <inheritdoc />

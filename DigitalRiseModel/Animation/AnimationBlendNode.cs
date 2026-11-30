@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace DigitalRiseModel.Animation;
 
 /// <summary>
@@ -14,39 +16,88 @@ namespace DigitalRiseModel.Animation;
 /// backwards as a unit.
 /// </para>
 /// <para>
-/// Nodes are evaluated on demand and hold no cached pose, so changing a layer's weight or filter
-/// takes effect on the next evaluation without invalidating anything.
+/// Layers are managed through <see cref="AddLayer"/>, <see cref="GetLayer"/>,
+/// <see cref="RemoveLayer"/> and <see cref="LayersCount"/> rather than an exposed collection, so the
+/// node can subscribe to each layer's changes. Adding or removing a layer, or changing a layer's
+/// properties, marks the cached <see cref="Duration"/> stale, and it rebuilds on the next access.
 /// </para>
 /// </remarks>
 public sealed class AnimationBlendNode : AnimationTreeNode
 {
-	/// <summary>
-	/// Gets the layers combined into the pose, in the order they are blended.
-	/// </summary>
-	public List<AnimationBlendLayer> Layers { get; } = [];
+	private readonly List<AnimationBlendLayer> _layers = [];
+
+	private float _duration;
+	private bool _isDirty = true;
 
 	/// <summary>
-	/// Gets the names of the layers, joined with <c>" + "</c> so a blend reads as what it
-	/// combines (for example <c>"Run + SlashGreatSword"</c>). Empty when there are no layers.
+	/// Gets the number of layers in the blend.
 	/// </summary>
-	public override string Name
+	public int LayersCount => _layers.Count;
+
+	/// <summary>
+	/// Gets the layer at the specified index, in blend order.
+	/// </summary>
+	/// <param name="layerIndex">The zero-based layer index.</param>
+	/// <returns>The layer.</returns>
+	/// <exception cref="ArgumentOutOfRangeException">
+	/// <paramref name="layerIndex"/> is negative or not less than <see cref="LayersCount"/>.
+	/// </exception>
+	public AnimationBlendLayer GetLayer(int layerIndex)
 	{
-		get
+		ArgumentOutOfRangeException.ThrowIfNegative(layerIndex);
+		ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(layerIndex, _layers.Count);
+
+		return _layers[layerIndex];
+	}
+
+	/// <summary>
+	/// Appends a layer to the blend. Layers are blended in the order they are added.
+	/// </summary>
+	/// <param name="layer">The layer to add.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="layer"/> is <see langword="null"/>.</exception>
+	public void AddLayer(AnimationBlendLayer layer)
+	{
+		ArgumentNullException.ThrowIfNull(layer);
+
+		_layers.Add(layer);
+
+		// The layer's Changed event covers its own properties and its node's, so one subscription
+		// keeps the cached duration in sync however the layer is edited.
+		layer.Changed += OnLayerChanged;
+		OnLayerChanged(layer, EventArgs.Empty);
+	}
+
+	/// <summary>
+	/// Removes the layer at the specified index.
+	/// </summary>
+	/// <param name="layerIndex">The zero-based layer index.</param>
+	/// <exception cref="ArgumentOutOfRangeException">
+	/// <paramref name="layerIndex"/> is negative or not less than <see cref="LayersCount"/>.
+	/// </exception>
+	public void RemoveLayer(int layerIndex)
+	{
+		ArgumentOutOfRangeException.ThrowIfNegative(layerIndex);
+		ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(layerIndex, _layers.Count);
+
+		AnimationBlendLayer layer = _layers[layerIndex];
+		layer.Changed -= OnLayerChanged;
+		_layers.RemoveAt(layerIndex);
+		OnLayerChanged(layer, EventArgs.Empty);
+	}
+
+	/// <summary>
+	/// Removes every layer, leaving an empty blend of zero duration.
+	/// </summary>
+	public void RemoveAllLayers()
+	{
+		foreach (AnimationBlendLayer layer in _layers)
 		{
-			if (Layers.Count == 0)
-			{
-				return string.Empty;
-			}
-
-			var builder = new System.Text.StringBuilder(Layers[0].Name);
-
-			for (int i = 1; i < Layers.Count; i++)
-			{
-				builder.Append(" + ").Append(Layers[i].Name);
-			}
-
-			return builder.ToString();
+			layer.Changed -= OnLayerChanged;
 		}
+
+		_layers.Clear();
+		_isDirty = true;
+		OnChanged();
 	}
 
 	/// <summary>
@@ -57,15 +108,33 @@ public sealed class AnimationBlendNode : AnimationTreeNode
 	{
 		get
 		{
-			float duration = 0f;
-
-			foreach (AnimationBlendLayer layer in Layers)
-			{
-				duration = MathF.Max(duration, (float)layer.TimeOffset.TotalSeconds + layer.Node.Duration);
-			}
-
-			return duration;
+			RebuildIfDirty();
+			return _duration;
 		}
+	}
+
+	private void OnLayerChanged(object? sender, EventArgs e)
+	{
+		_isDirty = true;
+		OnChanged();
+	}
+
+	private void RebuildIfDirty()
+	{
+		if (!_isDirty)
+		{
+			return;
+		}
+
+		float duration = 0f;
+
+		foreach (AnimationBlendLayer layer in _layers)
+		{
+			duration = MathF.Max(duration, (float)layer.TimeOffset.TotalSeconds + layer.Node.Duration);
+		}
+
+		_duration = duration;
+		_isDirty = false;
 	}
 
 	/// <inheritdoc />
@@ -73,14 +142,14 @@ public sealed class AnimationBlendNode : AnimationTreeNode
 	{
 		ArgumentNullException.ThrowIfNull(writer);
 
-		if (Layers.Count == 0)
+		if (_layers.Count == 0)
 		{
 			return;
 		}
 
 		var accumulator = new PoseAccumulator();
 
-		foreach (AnimationBlendLayer layer in Layers)
+		foreach (AnimationBlendLayer layer in _layers)
 		{
 			if (layer.Weight <= 0f)
 			{

@@ -1,5 +1,3 @@
-using System.ComponentModel;
-
 namespace DigitalRiseModel.Animation;
 
 /// <summary>
@@ -9,22 +7,14 @@ namespace DigitalRiseModel.Animation;
 /// <remarks>
 /// A layer is plain data. It does not evaluate anything itself; the owning
 /// <see cref="AnimationBlendNode"/> walks its layers and combines their poses. Changing a property
-/// raises <see cref="PropertyChanged"/> so a consumer that caches derived state can react, but the
-/// blend node itself evaluates live and needs no invalidation.
+/// raises <see cref="Changed"/> so the blend can refresh the values it caches.
 /// </remarks>
-public sealed class AnimationBlendLayer : INotifyPropertyChanged
+public sealed class AnimationBlendLayer
 {
-	/// <summary>
-	/// The <see cref="PropertyChanged"/> name raised when the bone filter changes. The filter is
-	/// mutated through methods rather than a settable property, so this name stands in for it.
-	/// </summary>
-	public const string BoneFilterPropertyName = "BoneFilter";
-
 	private float _weight = 1f;
 	private TimeSpan _timeOffset;
 	private HashSet<int>? _boneFilter;
 	private AnimationFlags _flags;
-	private string _name = string.Empty;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="AnimationBlendLayer"/> class.
@@ -36,7 +26,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 		ArgumentNullException.ThrowIfNull(node);
 
 		Node = node;
-		_name = node.Name;
+		node.Changed += OnNodeChanged;
 	}
 
 	/// <summary>
@@ -51,35 +41,17 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 	{
 	}
 
-	/// <inheritdoc />
-	public event PropertyChangedEventHandler? PropertyChanged;
+	/// <summary>
+	/// Occurs when something this layer derives from changes: its <see cref="Node"/> or one of its
+	/// own properties. A parent <see cref="AnimationBlendNode"/> listens so its cached duration
+	/// stays in sync, including when a nested node's duration changes.
+	/// </summary>
+	public event EventHandler? Changed;
 
 	/// <summary>
 	/// Gets the node this layer evaluates.
 	/// </summary>
 	public AnimationTreeNode Node { get; }
-
-	/// <summary>
-	/// Gets or sets the layer's name. Defaults to the node's name, so a layer over a clip reads
-	/// as that clip; set it to distinguish layers over the same node. Empty names are reported as
-	/// the node's name.
-	/// </summary>
-	public string Name
-	{
-		get => _name.Length == 0 ? Node.Name : _name;
-		set
-		{
-			string name = value ?? string.Empty;
-
-			if (_name == name)
-			{
-				return;
-			}
-
-			_name = name;
-			OnPropertyChanged(nameof(Name));
-		}
-	}
 
 	/// <summary>
 	/// Gets or sets how much this layer contributes to the blended pose. Must be non-negative;
@@ -99,7 +71,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 			}
 
 			_weight = value;
-			OnPropertyChanged(nameof(Weight));
+			OnChanged();
 		}
 	}
 
@@ -118,7 +90,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 			}
 
 			_timeOffset = value;
-			OnPropertyChanged(nameof(TimeOffset));
+			OnChanged();
 		}
 	}
 
@@ -155,7 +127,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 		}
 
 		_boneFilter = null;
-		OnPropertyChanged(BoneFilterPropertyName);
+		OnChanged();
 	}
 
 	/// <summary>
@@ -169,7 +141,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 
 		if (_boneFilter.Add(boneIndex))
 		{
-			OnPropertyChanged(BoneFilterPropertyName);
+			OnChanged();
 		}
 	}
 
@@ -188,7 +160,7 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 			}
 
 			_flags = value;
-			OnPropertyChanged(nameof(Flags));
+			OnChanged();
 		}
 	}
 
@@ -204,8 +176,13 @@ public sealed class AnimationBlendLayer : INotifyPropertyChanged
 		return AnimationTimeMap.Map(time, Node.Duration, TimeOffset, Flags);
 	}
 
-	private void OnPropertyChanged(string propertyName)
+	private void OnNodeChanged(object? sender, EventArgs e)
 	{
-		PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+		OnChanged();
+	}
+
+	private void OnChanged()
+	{
+		Changed?.Invoke(this, EventArgs.Empty);
 	}
 }

@@ -311,8 +311,8 @@ public sealed class AnimationController
 		};
 
 		_fadeBlend = new AnimationBlendNode();
-		_fadeBlend.Layers.Add(oldLayer);
-		_fadeBlend.Layers.Add(newLayer);
+		_fadeBlend.AddLayer(oldLayer);
+		_fadeBlend.AddLayer(newLayer);
 
 		_fadeDuration = crossfadeDuration;
 		_fadeElapsed = TimeSpan.Zero;
@@ -557,8 +557,8 @@ public sealed class AnimationController
 		// on it.
 		if (_fadeBlend is not null)
 		{
-			AnimationBlendLayer oldLayer = _fadeBlend.Layers[0];
-			AnimationBlendLayer newLayer = _fadeBlend.Layers[1];
+			AnimationBlendLayer oldLayer = _fadeBlend.GetLayer(0);
+			AnimationBlendLayer newLayer = _fadeBlend.GetLayer(1);
 
 			float blend = _fadeDuration > TimeSpan.Zero
 				? Math.Clamp((float)(_fadeElapsed.Ticks / (double)_fadeDuration.Ticks), 0f, 1f)
