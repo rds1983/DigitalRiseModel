@@ -16,9 +16,7 @@ Features:
 - **Metallic-roughness materials** — base color, metallic-roughness, normal, occlusion and emissive maps, plus `KHR_materials_emissive_strength`, `KHR_texture_transform` and `KHR_materials_unlit`.
 - **Skinning** — joints, inverse bind matrices and per-instance skinning transforms.
 - **Animation** — clips, channels and keyframes with step, linear and cubic-spline interpolation.
-- **Instancing** — independent poses per `DrModelInstance` over shared model data.
 - **Mesh primitives** — plane, box, sphere, cylinder, cone, capsule and torus, with solid and wireframe variants.
-- **Cached bounds** — per-part, per-mesh and per-instance bounding spheres.
 - **Viewer** — a PBR glTF viewer with IBL, HDR, ACES tone mapping and FXAA.
 
 ## Installation
