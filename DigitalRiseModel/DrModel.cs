@@ -62,6 +62,91 @@ public sealed class DrModel
 	public object? Tag { get; set; }
 
 	/// <summary>
+	/// Finds a bone by name.
+	/// </summary>
+	/// <param name="name">The bone name to find.</param>
+	/// <param name="caseSensitive">Whether the name comparison is case-sensitive.</param>
+	/// <returns>The first bone with the name, or <see langword="null"/> when there is none.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+	public DrModelBone? FindBoneByName(string name, bool caseSensitive = true)
+	{
+		ArgumentNullException.ThrowIfNull(name);
+
+		StringComparison comparison = caseSensitive
+			? StringComparison.Ordinal
+			: StringComparison.OrdinalIgnoreCase;
+
+		foreach (DrModelBone bone in Bones)
+		{
+			if (string.Equals(bone.Name, name, comparison))
+			{
+				return bone;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Creates a bone filter containing the named bone and all of its descendants.
+	/// </summary>
+	/// <param name="name">The name of the bone at the root of the filter.</param>
+	/// <param name="caseSensitive">Whether the name comparison is case-sensitive.</param>
+	/// <returns>
+	/// The indices of the bone and its descendants, or <see langword="null"/> when no bone has the
+	/// name. Useful as the argument to
+	/// <see cref="AnimationBlendLayer.AddToBoneFilter(HashSet{int})"/>.
+	/// </returns>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+	public HashSet<int>? CreateBoneFilter(string name, bool caseSensitive = true)
+	{
+		ArgumentNullException.ThrowIfNull(name);
+
+		if (FindBoneByName(name, caseSensitive) is not { } root)
+		{
+			return null;
+		}
+
+		var bones = new HashSet<int>();
+		AddBoneAndDescendants(root, bones);
+		return bones;
+	}
+
+	/// <summary>
+	/// Creates the complement of <paramref name="excludedBones"/>: the indices of every bone that is
+	/// not excluded.
+	/// </summary>
+	/// <param name="excludedBones">The bone indices to leave out of the result.</param>
+	/// <returns>The indices of all bones except those in <paramref name="excludedBones"/>.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="excludedBones"/> is <see langword="null"/>.</exception>
+	public HashSet<int> CreateInverseBoneFilter(HashSet<int> excludedBones)
+	{
+		ArgumentNullException.ThrowIfNull(excludedBones);
+
+		var bones = new HashSet<int>();
+
+		foreach (DrModelBone bone in Bones)
+		{
+			if (!excludedBones.Contains(bone.Index))
+			{
+				bones.Add(bone.Index);
+			}
+		}
+
+		return bones;
+	}
+
+	private static void AddBoneAndDescendants(DrModelBone bone, HashSet<int> bones)
+	{
+		bones.Add(bone.Index);
+
+		foreach (DrModelBone child in bone.Children)
+		{
+			AddBoneAndDescendants(child, bones);
+		}
+	}
+
+	/// <summary>
 	/// Copies bone transforms relative to all parent bones of each bone to a destination array.
 	/// </summary>
 	/// <param name="destinationBoneTransforms">The array that receives the absolute bone transforms.</param>

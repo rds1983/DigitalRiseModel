@@ -154,6 +154,27 @@ public sealed class AnimationBlendLayer
 	}
 
 	/// <summary>
+	/// Restricts the layer to the specified bones, such as a set produced by
+	/// <see cref="DrModel.CreateBoneFilter"/>. The first call creates the filter; later calls add to
+	/// it.
+	/// </summary>
+	/// <param name="boneIndices">The bone indices to allow.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="boneIndices"/> is <see langword="null"/>.</exception>
+	public void AddToBoneFilter(HashSet<int> boneIndices)
+	{
+		ArgumentNullException.ThrowIfNull(boneIndices);
+
+		if (boneIndices.Count == 0)
+		{
+			return;
+		}
+
+		_boneFilter ??= [];
+		_boneFilter.UnionWith(boneIndices);
+		Invalidate();
+	}
+
+	/// <summary>
 	/// Gets or sets the playback flags that define how the layer's time is mapped onto its node.
 	/// Defaults to <see cref="AnimationFlags.None"/>.
 	/// </summary>

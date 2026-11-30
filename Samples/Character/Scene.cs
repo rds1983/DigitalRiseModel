@@ -53,12 +53,12 @@ internal sealed class Scene : IDisposable
 	private readonly Matrix _swordNodeTransform;
 
 	/// <summary>
-	/// Index of the spine bone, or -1 when the rig has no such bone.
+	/// Index of the spine bone that carries the sheathed sword. The constructor requires this bone.
 	/// </summary>
 	private readonly int _spineIndex;
 
 	/// <summary>
-	/// Index of the right-hand bone, or -1 when the rig has no such bone.
+	/// Index of the right-hand bone that carries the drawn sword. The constructor requires this bone.
 	/// </summary>
 	private readonly int _handIndex;
 
@@ -80,8 +80,8 @@ internal sealed class Scene : IDisposable
 		Instance = new DrModelInstance(characterModel);
 		Sword = swordModel;
 
-		_spineIndex = FindBoneIndex(SwordBoneName);
-		_handIndex = FindBoneIndex(SwordHandBoneName);
+		_spineIndex = RequireBoneIndex(characterModel, SwordBoneName);
+		_handIndex = RequireBoneIndex(characterModel, SwordHandBoneName);
 		_swordNodeTransform = GetMeshLocalTransform(swordModel);
 
 		// The field is a wireframe grid so the ground reads as an outline without hiding the
@@ -180,17 +180,6 @@ internal sealed class Scene : IDisposable
 	private Matrix GetSwordWorld()
 	{
 		int boneIndex = SwordInHand ? _handIndex : _spineIndex;
-
-		if (boneIndex < 0)
-		{
-			// No carrier bone; lay it near the character rather than at the origin.
-			Matrix fallback = SwordInHand ? SwordDrawnMount : SwordSheathedMount;
-			return _swordNodeTransform
-				* fallback
-				* Matrix.CreateRotationY(_facing)
-				* Matrix.CreateTranslation(Position + Vector3.Up * Height);
-		}
-
 		Matrix mount = SwordInHand ? SwordDrawnMount : SwordSheathedMount;
 		Matrix bonePose = Instance.AbsoluteBoneTransforms[boneIndex];
 
@@ -216,19 +205,14 @@ internal sealed class Scene : IDisposable
 	}
 
 	/// <summary>
-	/// Finds a bone by name, or returns -1 when the model has no such bone.
+	/// Gets a bone's index by name, throwing when the model has no such bone. The sword needs both
+	/// carrier bones, so a missing one is a broken asset rather than something to paper over.
 	/// </summary>
-	private int FindBoneIndex(string name)
+	/// <exception cref="InvalidOperationException">The model has no bone with the name.</exception>
+	private static int RequireBoneIndex(DrModel model, string name)
 	{
-		foreach (DrModelBone bone in Model.Bones)
-		{
-			if (string.Equals(bone.Name, name, StringComparison.Ordinal))
-			{
-				return bone.Index;
-			}
-		}
-
-		return -1;
+		return model.FindBoneByName(name)?.Index
+			?? throw new InvalidOperationException($"The model has no bone named '{name}'.");
 	}
 
 	/// <summary>

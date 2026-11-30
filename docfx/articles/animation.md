@@ -159,21 +159,28 @@ lower-body one, such as aiming or swinging a weapon while the legs keep running.
 bone filter so they target different bones instead of averaging over the same ones:
 
 ```csharp
+// A bone's subtree, and everything outside it. The lower body here is the two leg chains; the
+// hips are left out because their subtree also contains the spine.
+var lowerBody = new HashSet<int>();
+lowerBody.UnionWith(model.CreateBoneFilter("mixamorig:LeftUpLeg")!);
+lowerBody.UnionWith(model.CreateBoneFilter("mixamorig:RightUpLeg")!);
+HashSet<int> upperBody = model.CreateInverseBoneFilter(lowerBody);
+
 var lower = new AnimationBlendLayer(runClip) { Flags = AnimationFlags.Loop };
-lower.AddToBoneFilter(hipsBone);
-lower.AddToBoneFilter(leftLegBone);
-lower.AddToBoneFilter(rightLegBone);
+lower.AddToBoneFilter(lowerBody);
 
 var upper = new AnimationBlendLayer(slashClip);
-upper.AddToBoneFilter(spineBone);
-upper.AddToBoneFilter(leftArmBone);
-upper.AddToBoneFilter(rightArmBone);
+upper.AddToBoneFilter(upperBody);
 
 var blended = new AnimationBlendNode();
 blended.AddLayer(lower);
 blended.AddLayer(upper);
 animation.Play(blended);
 ```
+
+`DrModel.FindBoneByName(name, caseSensitive)` finds a bone, `CreateBoneFilter` returns a bone and
+all of its descendants (or `null` when the name is missing), and `CreateInverseBoneFilter` returns
+every bone not in the given set.
 
 A layer without a filter affects every bone its node animates. `HasBoneFilter` tells you whether a
 filter is set, `IsInBoneFilter(boneIndex)` tests one bone, and `ClearBoneFilter()` removes the
@@ -265,6 +272,7 @@ any listener:
 | --- | --- |
 | `HasBoneFilter` | `true` once a filter exists; otherwise the layer affects every bone. |
 | `AddToBoneFilter(int boneIndex)` | Creates the filter if needed and allows that bone. |
+| `AddToBoneFilter(HashSet<int> boneIndices)` | Adds a set of bones, such as `DrModel.CreateBoneFilter` returns. |
 | `IsInBoneFilter(int boneIndex)` | Whether the filter allows the bone. Throws when `HasBoneFilter` is false. |
 | `ClearBoneFilter()` | Removes the filter, so the layer affects every bone again. |
 

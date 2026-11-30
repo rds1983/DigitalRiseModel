@@ -229,6 +229,49 @@ public sealed class AnimationBlendLayerTests
 		Assert.Equal(0f, layer.MapTime(TimeSpan.FromSeconds(2f)).TotalSeconds, 0.0001f);
 	}
 
+	[Fact]
+	public void AddToBoneFilter_Set_AddsEveryBone()
+	{
+		var layer = new AnimationBlendLayer(CreateNode());
+
+		layer.AddToBoneFilter([1, 2, 3]);
+
+		Assert.True(layer.HasBoneFilter);
+		Assert.True(layer.IsInBoneFilter(1));
+		Assert.True(layer.IsInBoneFilter(3));
+		Assert.False(layer.IsInBoneFilter(4));
+	}
+
+	[Fact]
+	public void AddToBoneFilter_Set_UnionsWithExistingFilter()
+	{
+		var layer = new AnimationBlendLayer(CreateNode());
+		layer.AddToBoneFilter(1);
+
+		layer.AddToBoneFilter([2, 3]);
+
+		Assert.True(layer.IsInBoneFilter(1));
+		Assert.True(layer.IsInBoneFilter(3));
+	}
+
+	[Fact]
+	public void AddToBoneFilter_EmptySet_DoesNotCreateFilter()
+	{
+		var layer = new AnimationBlendLayer(CreateNode());
+
+		layer.AddToBoneFilter(new HashSet<int>());
+
+		Assert.False(layer.HasBoneFilter);
+	}
+
+	[Fact]
+	public void AddToBoneFilter_NullSet_ThrowsArgumentNullException()
+	{
+		var layer = new AnimationBlendLayer(CreateNode());
+
+		Assert.Throws<ArgumentNullException>(() => layer.AddToBoneFilter((HashSet<int>)null!));
+	}
+
 	private static AnimationTreeNode CreateNode()
 	{
 		return new AnimationClipNode(CreateClip());

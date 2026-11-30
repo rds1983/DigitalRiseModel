@@ -122,21 +122,15 @@ internal sealed class CharacterGame : Game
 	private static readonly TimeSpan SlashTransition = TimeSpan.FromMilliseconds(120);
 
 	/// <summary>
-	/// Bone name prefixes that make up the lower body. Everything else is the upper body. The
-	/// slash is layered over locomotion by giving the locomotion layer the lower body and the
-	/// slash layer the upper body, so the legs keep moving while the arms swing.
+	/// Roots of the lower body: the two leg chains. The hips are deliberately not included, because
+	/// the hips subtree also contains the spine and therefore the whole upper body. Everything else,
+	/// including the hips, is the upper body, which the action layers own so the legs keep driving
+	/// locomotion while the arms swing.
 	/// </summary>
-	private static readonly string[] LowerBodyBonePrefixes =
+	private static readonly string[] LowerBodyBoneNames =
 	[
-		"mixamorig:Hips",
 		"mixamorig:LeftUpLeg",
-		"mixamorig:LeftLeg",
-		"mixamorig:LeftFoot",
-		"mixamorig:LeftToe",
-		"mixamorig:RightUpLeg",
-		"mixamorig:RightLeg",
-		"mixamorig:RightFoot",
-		"mixamorig:RightToe"
+		"mixamorig:RightUpLeg"
 	];
 
 	/// <summary>
@@ -280,8 +274,7 @@ internal sealed class CharacterGame : Game
 			return;
 		}
 
-		HashSet<int> lowerBody = GetLowerBodyBones(model);
-		HashSet<int> upperBody = GetUpperBodyBones(model, lowerBody);
+		(HashSet<int> lowerBody, HashSet<int> upperBody) = CreateBodyFilters(model);
 
 		// Drawing starts sheathed, so its run blend uses the plain run clip; sheathing and the
 		// slash need the greatsword in hand, so they use the greatsword run clip.
@@ -327,18 +320,10 @@ internal sealed class CharacterGame : Game
 		{
 			Flags = AnimationFlags.Loop
 		};
-
-		foreach (int boneIndex in lowerBody)
-		{
-			baseLayer.AddToBoneFilter(boneIndex);
-		}
+		baseLayer.AddToBoneFilter(lowerBody);
 
 		actionLayer = new AnimationBlendLayer(actionClip);
-
-		foreach (int boneIndex in upperBody)
-		{
-			actionLayer.AddToBoneFilter(boneIndex);
-		}
+		actionLayer.AddToBoneFilter(upperBody);
 
 		var blended = new AnimationBlendNode();
 		blended.AddLayer(baseLayer);
@@ -348,44 +333,29 @@ internal sealed class CharacterGame : Game
 	}
 
 	/// <summary>
-	/// Collects the bones of the legs and hips, from <see cref="LowerBodyBonePrefixes"/>.
+	/// Splits the rig into a lower-body filter (hips and legs) and the rest. The lower body is the
+	/// hips plus everything under them, so the legs keep driving locomotion while the action owns
+	/// the upper body.
 	/// </summary>
-	private static HashSet<int> GetLowerBodyBones(DrModel model)
+	private static (HashSet<int> LowerBody, HashSet<int> UpperBody) CreateBodyFilters(DrModel model)
 	{
-		var bones = new HashSet<int>();
+		var lowerBody = new HashSet<int>();
 
-		foreach (DrModelBone bone in model.Bones)
+		foreach (string name in LowerBodyBoneNames)
 		{
-			foreach (string prefix in LowerBodyBonePrefixes)
+			if (model.CreateBoneFilter(name) is { } bones)
 			{
-				if (bone.Name.StartsWith(prefix, StringComparison.Ordinal))
-				{
-					bones.Add(bone.Index);
-					break;
-				}
+				lowerBody.UnionWith(bones);
 			}
 		}
 
-		return bones;
-	}
-
-	/// <summary>
-	/// Collects everything that is not a lower-body bone, so the slash owns the spine, arms,
-	/// hands and head.
-	/// </summary>
-	private static HashSet<int> GetUpperBodyBones(DrModel model, HashSet<int> lowerBody)
-	{
-		var bones = new HashSet<int>();
-
-		foreach (DrModelBone bone in model.Bones)
+		if (lowerBody.Count == 0)
 		{
-			if (!lowerBody.Contains(bone.Index))
-			{
-				bones.Add(bone.Index);
-			}
+			// None of the expected bones exist: fall back to an empty filter rather than guessing.
+			return ([], []);
 		}
 
-		return bones;
+		return (lowerBody, model.CreateInverseBoneFilter(lowerBody));
 	}
 
 	protected override void Update(GameTime gameTime)
